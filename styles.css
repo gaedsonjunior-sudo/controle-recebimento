@@ -144,3 +144,9 @@ input[readonly]{background:var(--hover);color:var(--muted);cursor:not-allowed}
 .fa-edit{--ic:url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%2024%2024%27%20fill=%27none%27%20stroke=%27black%27%20stroke-width=%272%27%20stroke-linecap=%27round%27%20stroke-linejoin=%27round%27%3E%3Cpath%20d=%22M17%203a2.85%202.83%200%201%201%204%204L7.5%2020.5%202%2022l1.5-5.5Z%22/%3E%3Cpath%20d=%22m15%205%204%204%22/%3E%3C/svg%3E")}
 .fa-trash{--ic:url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%2024%2024%27%20fill=%27none%27%20stroke=%27black%27%20stroke-width=%272%27%20stroke-linecap=%27round%27%20stroke-linejoin=%27round%27%3E%3Cpath%20d=%22M3%206h18%22/%3E%3Cpath%20d=%22M19%206v14c0%201-1%202-2%202H7c-1%200-2-1-2-2V6%22/%3E%3Cpath%20d=%22M8%206V4c0-1%201-2%202-2h4c1%200%202%201%202%202v2%22/%3E%3Cpath%20d=%22M10%2011v6%22/%3E%3Cpath%20d=%22M14%2011v6%22/%3E%3C/svg%3E")}
 #clearFiltersBtn{margin-left:auto}
+html{background:var(--bg)}
+@media(max-width:768px){
+html{scrollbar-width:none;-ms-overflow-style:none}
+html::-webkit-scrollbar,body::-webkit-scrollbar{display:none;width:0;height:0}
+.modal-content,.range-calendar{scrollbar-width:none}.modal-content::-webkit-scrollbar{display:none}
+.table-wrapper{scrollbar-width:none}}
