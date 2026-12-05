@@ -175,6 +175,20 @@ function setupEventListeners() {
     confirmModal.addEventListener('click', (e) => {
         if (e.target === confirmModal) closeConfirmModal();
     });
+
+    // ESC fecha qualquer modal aberto (e o calendário de período)
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        if (confirmModal.classList.contains('active')) {
+            closeConfirmModal();
+            return;
+        }
+        if (nfModal.classList.contains('active')) {
+            closeNFModal();
+            return;
+        }
+        if (typeof closeRangeCal === 'function') closeRangeCal();
+    });
 }
 
 // Toggle Sidebar (mobile)
@@ -584,6 +598,7 @@ function openNewNFModal() {
     document.getElementById('statusGroup').style.display = 'none';
     nfForm.reset();
     nfModal.classList.add('active');
+    document.body.classList.add('modal-open');
 }
 
 async function editNotaFiscal(id) {
@@ -632,22 +647,30 @@ async function editNotaFiscal(id) {
     });
 
     nfModal.classList.add('active');
+    document.body.classList.add('modal-open');
 }
 
 function closeNFModal() {
     nfModal.classList.remove('active');
     editingNFId = null;
     nfForm.reset();
+    if (!confirmModal.classList.contains('active')) {
+        document.body.classList.remove('modal-open');
+    }
 }
 
 function confirmDelete(id) {
     deleteNFId = id;
     confirmModal.classList.add('active');
+    document.body.classList.add('modal-open');
 }
 
 function closeConfirmModal() {
     confirmModal.classList.remove('active');
     deleteNFId = null;
+    if (!nfModal.classList.contains('active')) {
+        document.body.classList.remove('modal-open');
+    }
 }
 
 // Submit form
@@ -829,87 +852,102 @@ async function exportReport() {
         return 'Todas as datas';
     })();
 
+    // Cores do sistema (padrão visual atual)
+    const C = {
+        sec: '#22406B',
+        onSec: '#F4F6F7',
+        acc: '#FF9F1C',
+        text: '#22406B',
+        muted: '#4D6283',
+        paper: '#ffffff',
+        bg: '#F4F6F7',
+        line: 'rgba(34,64,107,0.16)',
+        okBg: '#E3F4EA', okFg: '#14663B',
+        pendBg: 'rgba(255,159,28,0.22)', pendFg: '#7A4300',
+        badBg: '#FBE4E1', badFg: '#A3261B'
+    };
+
     function statusStyle(s) {
-        if (s === 'Acatada')     return { bg: '#f0fdf4', color: '#15803d' };
-        if (s === 'Não Acatada') return { bg: '#fef2f2', color: '#b91c1c' };
-        if (s === 'Devolvida')   return { bg: '#fffbeb', color: '#b45309' };
-        return { bg: '#f0f9ff', color: '#0369a1' };
+        if (s === 'Acatada')     return { bg: C.okBg, color: C.okFg };
+        if (s === 'Não Acatada') return { bg: C.pendBg, color: C.pendFg };
+        if (s === 'Devolvida')   return { bg: C.badBg, color: C.badFg };
+        return { bg: C.bg, color: C.sec };
     }
+
+    const valorFmt = 'R$ ' + valorTotal.toFixed(2).replace('.', ',').replace(/(\d)(?=(\d{3})+(?!\d))/g, '$1.');
 
     const reportHTML = `
         <div id="relatorioContainer" style="
             font-family:'Segoe UI',Arial,sans-serif;
-            background:#ffffff;
+            background:${C.paper};
             width:900px;
             padding:40px 48px;
             box-sizing:border-box;
-            color:#1e293b;
+            color:${C.text};
         ">
             <!-- Cabeçalho -->
             <div style="display:flex;align-items:flex-start;justify-content:space-between;
-                        margin-bottom:32px;padding-bottom:24px;border-bottom:2px solid #0284c7;">
+                        margin-bottom:32px;padding-bottom:24px;border-bottom:3px solid ${C.sec};">
                 <div>
-                    <h1 style="margin:0;font-size:22px;font-weight:700;color:#0284c7;">
-                        📋 Relatório de Notas Fiscais
+                    <h1 style="margin:0;font-size:22px;font-weight:700;color:${C.sec};">
+                        Relatório de Notas Fiscais
                     </h1>
-                    <p style="margin:5px 0 0;font-size:12px;color:#64748b;">
+                    <p style="margin:6px 0 0;font-size:12px;color:${C.muted};">
                         Gerado em ${hoje} &nbsp;|&nbsp;
-                        <strong style="color:#0369a1;">Período: ${periodoFiltro}</strong>
+                        <strong style="color:${C.sec};">Período: ${periodoFiltro}</strong>
                     </p>
                 </div>
-                <div style="text-align:right;font-size:13px;color:#64748b;">
-                    <strong style="font-size:14px;color:#0f172a;">
+                <div style="text-align:right;font-size:13px;color:${C.muted};">
+                    <strong style="font-size:14px;color:${C.text};">
                         ${notas.length} ${notas.length === 1 ? 'nota' : 'notas'}
                     </strong><br>
                     Valor total:
-                    <strong style="color:#0f172a;">
-                        R$ ${valorTotal.toFixed(2).replace('.', ',').replace(/(\d)(?=(\d{3})+(?!\d))/g, '$1.')}
-                    </strong>
+                    <strong style="color:${C.text};">${valorFmt}</strong>
                 </div>
             </div>
 
             <!-- Cards resumo -->
             <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:32px;">
-                <div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:14px;text-align:center;">
-                    <div style="font-size:24px;font-weight:700;color:#0284c7;">${notas.length}</div>
-                    <div style="font-size:11px;color:#0369a1;margin-top:4px;font-weight:600;text-transform:uppercase;">Total</div>
+                <div style="background:${C.bg};border:1px solid ${C.line};border-radius:12px;padding:14px;text-align:center;">
+                    <div style="font-size:24px;font-weight:700;color:${C.sec};">${notas.length}</div>
+                    <div style="font-size:11px;color:${C.muted};margin-top:4px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;">Total</div>
                 </div>
-                <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:14px;text-align:center;">
-                    <div style="font-size:24px;font-weight:700;color:#16a34a;">${qtdAcatadas}</div>
-                    <div style="font-size:11px;color:#15803d;margin-top:4px;font-weight:600;text-transform:uppercase;">Acatadas</div>
+                <div style="background:${C.okBg};border:1px solid rgba(20,102,59,.2);border-radius:12px;padding:14px;text-align:center;">
+                    <div style="font-size:24px;font-weight:700;color:${C.okFg};">${qtdAcatadas}</div>
+                    <div style="font-size:11px;color:${C.okFg};margin-top:4px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;">Acatadas</div>
                 </div>
-                <div style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:14px;text-align:center;">
-                    <div style="font-size:24px;font-weight:700;color:#dc2626;">${qtdNaoAcatadas}</div>
-                    <div style="font-size:11px;color:#b91c1c;margin-top:4px;font-weight:600;text-transform:uppercase;">Não Acatadas</div>
+                <div style="background:${C.pendBg};border:1px solid rgba(122,67,0,.2);border-radius:12px;padding:14px;text-align:center;">
+                    <div style="font-size:24px;font-weight:700;color:${C.pendFg};">${qtdNaoAcatadas}</div>
+                    <div style="font-size:11px;color:${C.pendFg};margin-top:4px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;">Não Acatadas</div>
                 </div>
-                <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:14px;text-align:center;">
-                    <div style="font-size:24px;font-weight:700;color:#d97706;">${qtdDevolvidas}</div>
-                    <div style="font-size:11px;color:#b45309;margin-top:4px;font-weight:600;text-transform:uppercase;">Devolvidas</div>
+                <div style="background:${C.badBg};border:1px solid rgba(163,38,27,.2);border-radius:12px;padding:14px;text-align:center;">
+                    <div style="font-size:24px;font-weight:700;color:${C.badFg};">${qtdDevolvidas}</div>
+                    <div style="font-size:11px;color:${C.badFg};margin-top:4px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;">Devolvidas</div>
                 </div>
             </div>
 
             <!-- Tabela -->
             <table style="width:100%;border-collapse:collapse;font-size:12px;">
                 <thead>
-                    <tr style="background:#f1f5f9;">
-                        <th style="padding:10px 8px;text-align:center;border-bottom:2px solid #e2e8f0;color:#334155;font-weight:600;width:78px;">Data</th>
-                        <th style="padding:10px 8px;text-align:left;border-bottom:2px solid #e2e8f0;color:#334155;font-weight:600;">Fornecedor</th>
-                        <th style="padding:10px 8px;text-align:center;border-bottom:2px solid #e2e8f0;color:#334155;font-weight:600;width:80px;">Nº NF</th>
-                        <th style="padding:10px 8px;text-align:right;border-bottom:2px solid #e2e8f0;color:#334155;font-weight:600;width:105px;">Valor</th>
-                        <th style="padding:10px 8px;text-align:center;border-bottom:2px solid #e2e8f0;color:#334155;font-weight:600;width:100px;">Status</th>
+                    <tr style="background:${C.sec};">
+                        <th style="padding:11px 8px;text-align:center;color:${C.onSec};font-weight:600;width:78px;border-radius:8px 0 0 0;">Data</th>
+                        <th style="padding:11px 8px;text-align:left;color:${C.onSec};font-weight:600;">Fornecedor</th>
+                        <th style="padding:11px 8px;text-align:center;color:${C.onSec};font-weight:600;width:80px;">Nº NF</th>
+                        <th style="padding:11px 8px;text-align:right;color:${C.onSec};font-weight:600;width:105px;">Valor</th>
+                        <th style="padding:11px 8px;text-align:center;color:${C.onSec};font-weight:600;width:110px;border-radius:0 8px 0 0;">Status</th>
                     </tr>
                 </thead>
                 <tbody>
                     ${notas.map((n, i) => {
-                        const bg = i % 2 === 0 ? '#ffffff' : '#f8fafc';
+                        const bg = i % 2 === 0 ? C.paper : C.bg;
                         const s  = statusStyle(n.status);
                         return `
                             <tr style="background:${bg};">
-                                <td style="padding:9px 8px;border-bottom:1px solid #f1f5f9;color:#475569;text-align:center;">${n.data}</td>
-                                <td style="padding:9px 8px;border-bottom:1px solid #f1f5f9;color:#0f172a;font-weight:500;">${n.fornecedor}</td>
-                                <td style="padding:9px 8px;border-bottom:1px solid #f1f5f9;color:#475569;text-align:center;">${n.numero_nf}</td>
-                                <td style="padding:9px 8px;border-bottom:1px solid #f1f5f9;text-align:right;color:#0f172a;font-weight:600;">${n.valor}</td>
-                                <td style="padding:9px 8px;border-bottom:1px solid #f1f5f9;text-align:center;">
+                                <td style="padding:9px 8px;border-bottom:1px solid ${C.line};color:${C.muted};text-align:center;">${n.data}</td>
+                                <td style="padding:9px 8px;border-bottom:1px solid ${C.line};color:${C.text};font-weight:500;">${n.fornecedor}</td>
+                                <td style="padding:9px 8px;border-bottom:1px solid ${C.line};color:${C.muted};text-align:center;">${n.numero_nf}</td>
+                                <td style="padding:9px 8px;border-bottom:1px solid ${C.line};text-align:right;color:${C.text};font-weight:600;">${n.valor}</td>
+                                <td style="padding:9px 8px;border-bottom:1px solid ${C.line};text-align:center;">
                                     <span style="background:${s.bg};color:${s.color};padding:3px 9px;border-radius:999px;font-size:10px;font-weight:700;white-space:nowrap;display:inline-block;">${n.status}</span>
                                 </td>
                             </tr>`;
@@ -917,9 +955,12 @@ async function exportReport() {
                 </tbody>
             </table>
 
+            <!-- Acento inferior -->
+            <div style="margin-top:28px;height:4px;border-radius:4px;background:linear-gradient(90deg,${C.sec} 0%,${C.acc} 100%);"></div>
+
             <!-- Rodapé -->
-            <div style="margin-top:32px;padding-top:16px;border-top:1px solid #e2e8f0;font-size:11px;color:#94a3b8;text-align:center;">
-                Relatório gerado automaticamente pelo sistema NF Manager
+            <div style="margin-top:16px;font-size:11px;color:${C.muted};text-align:center;">
+                Relatório gerado automaticamente pelo sistema de Controle de Notas Fiscais
             </div>
         </div>`;
 
@@ -951,21 +992,27 @@ async function exportReport() {
 
     document.body.removeChild(wrapper);
 
-    const valorFmt   = 'R$ ' + valorTotal.toFixed(2).replace('.', ',').replace(/(\d)(?=(\d{3})+(?!\d))/g, '$1.');
-    const listaTexto = notas.map(n => `${n.data} | ${n.fornecedor} | NF ${n.numero_nf} | ${n.valor} | ${n.status}`).join('\n');
-    const textoWA =
-`📊 *Relatório de Notas Fiscais*
-📅 Gerado em: ${hoje}
+    const naoAcatadas = notas.filter(n => n.status === 'Não Acatada');
+    let textoWA;
+    if (naoAcatadas.length === 0) {
+        textoWA =
+`📋 *Controle de Notas Fiscais*
+📅 ${hoje}
 📆 Período: ${periodoFiltro}
-📦 Total: ${notas.length}
-💰 Valor: ${valorFmt}
-✅ Acatadas: ${qtdAcatadas}
-❌ Não Acatadas: ${qtdNaoAcatadas}
-↩️ Devolvidas: ${qtdDevolvidas}
 
-*Lista:*
-Data | Fornecedor | NF | Valor | Status
-${listaTexto}`;
+✅ Nenhuma nota *Não Acatada* no período.`;
+    } else {
+        const listaNao = naoAcatadas.map(n =>
+            `• NF ${n.numero_nf} — ${n.fornecedor} — ${n.valor}`
+        ).join('\n');
+        textoWA =
+`📋 *Controle de Notas Fiscais*
+📅 ${hoje}
+📆 Período: ${periodoFiltro}
+❌ *Não Acatadas (${naoAcatadas.length}):*
+
+${listaNao}`;
+    }
 
     try {
         await navigator.clipboard.writeText(textoWA);
