@@ -32,7 +32,6 @@ input,select,textarea{width:100%;max-width:100%;min-width:0;min-height:44px;padd
 .nf-form input,.nf-form select,.nf-form textarea{min-height:40px;padding:8px 12px}
 .nf-form textarea{min-height:56px;max-height:80px}
 .form-group{min-width:0;max-width:100%;overflow:hidden}
-.modal-header{padding:14px 20px}
 .modal-header h2{font-size:17px}
 textarea{resize:vertical}input::placeholder,textarea::placeholder{color:var(--muted);opacity:.8}
 input:focus,select:focus,textarea:focus{border-color:var(--acc);outline:3px solid var(--ring);outline-offset:0}
@@ -75,7 +74,7 @@ input[readonly]{background:var(--hover);color:var(--muted);cursor:not-allowed}
 .total-count{display:inline-block;margin-bottom:10px;font-size:13px;font-weight:600;color:var(--muted)}
 .table-wrapper{background:var(--paper);border:1px solid var(--line);border-radius:20px;overflow:hidden;box-shadow:var(--shadow);overflow-x:auto}
 .notas-table{width:100%;border-collapse:collapse;font-size:14px}
-.notas-table th{background:var(--sec);color:var(--on-sec);text-align:left;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:13px 14px;white-space:nowrap;user-select:none}
+.notas-table th{background:var(--sec);color:var(--on-sec);text-align:center;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:13px 14px;white-space:nowrap;user-select:none}
 .sortable{cursor:pointer}.sortable:hover,.sortable.active{background:var(--sec);filter:brightness(1.12)}.sort-icon{opacity:.7;margin-left:4px}.sortable.active .sort-icon{opacity:1;font-weight:700}
 .notas-table td{padding:13px 14px;border-top:1px solid var(--line);vertical-align:middle}
 .notas-table td:nth-child(-n+3),.notas-table td:nth-child(n+4):nth-child(-n+7){white-space:nowrap}
@@ -105,9 +104,9 @@ input[readonly]{background:var(--hover);color:var(--muted);cursor:not-allowed}
 .is-loading .table-wrapper,.is-loading .notas-cards{opacity:.55;transition:opacity .15s}
 /* modais */
 .modal{display:none;position:fixed;inset:0;z-index:100;background:rgb(8 16 32/.6);align-items:center;justify-content:center;padding:16px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}.modal.active{display:flex}
-.modal-content{width:100%;max-width:560px;max-height:none;overflow:visible;background:var(--paper);border-radius:24px;box-shadow:0 24px 60px rgb(0 0 0/.35);box-sizing:border-box}
+.modal-content{width:100%;max-width:560px;max-height:none;overflow:hidden;background:var(--paper);border-radius:24px;box-shadow:0 24px 60px rgb(0 0 0/.35);box-sizing:border-box}
 .modal-small{max-width:400px}
-.modal-header{display:flex;justify-content:space-between;align-items:center;padding:18px 22px;background:var(--sec);color:var(--on-sec);position:sticky;top:0;z-index:1}
+.modal-header{display:flex;justify-content:space-between;align-items:center;padding:14px 20px;background:var(--sec);color:var(--on-sec);border-radius:24px 24px 0 0;flex-shrink:0}
 .modal-header h2{font-size:18px;letter-spacing:-.01em}.modal-close{width:38px;height:38px;border-radius:10px;font-size:18px;display:grid;place-items:center}.modal-close:hover{background:rgb(var(--on-sec-rgb)/.14)}
 .modal-header :focus-visible{outline-color:var(--on-sec)}
 .nf-form{padding:14px 20px 16px;overflow-x:hidden;max-width:100%}.form-section{margin-bottom:10px}.form-section-title{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}

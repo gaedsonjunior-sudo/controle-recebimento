@@ -362,11 +362,12 @@ function renderNotasFiscais(notas) {
     filteredNotas = notas;
     
     const total = totalCount;
-    totalNotas.textContent = `${total} ${total === 1 ? 'nota' : 'notas'}`;
+    const totalFmt = total.toLocaleString('pt-BR');
+    totalNotas.textContent = `${totalFmt} ${total === 1 ? 'nota' : 'notas'}`;
 
     const totalNotasMobile = document.getElementById('totalNotasMobile');
     if (totalNotasMobile) {
-        totalNotasMobile.textContent = `${total} ${total === 1 ? 'nota' : 'notas'}`;
+        totalNotasMobile.textContent = `${totalFmt} ${total === 1 ? 'nota' : 'notas'}`;
     }
 
     // Paginação Desktop
@@ -931,9 +932,9 @@ async function exportReport() {
                 <thead>
                     <tr style="background:${C.sec};">
                         <th style="padding:11px 8px;text-align:center;color:${C.onSec};font-weight:600;width:78px;border-radius:8px 0 0 0;">Data</th>
-                        <th style="padding:11px 8px;text-align:left;color:${C.onSec};font-weight:600;">Fornecedor</th>
+                        <th style="padding:11px 8px;text-align:center;color:${C.onSec};font-weight:600;">Fornecedor</th>
                         <th style="padding:11px 8px;text-align:center;color:${C.onSec};font-weight:600;width:80px;">Nº NF</th>
-                        <th style="padding:11px 8px;text-align:right;color:${C.onSec};font-weight:600;width:105px;">Valor</th>
+                        <th style="padding:11px 8px;text-align:center;color:${C.onSec};font-weight:600;width:105px;">Valor</th>
                         <th style="padding:11px 8px;text-align:center;color:${C.onSec};font-weight:600;width:110px;border-radius:0 8px 0 0;">Status</th>
                     </tr>
                 </thead>
