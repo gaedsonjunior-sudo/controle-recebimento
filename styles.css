@@ -208,3 +208,17 @@ html{background:var(--bg)}
 .app-alert-message{margin:0;white-space:pre-wrap}
 .app-alert-actions{display:flex;justify-content:flex-end;margin-top:18px}
 .app-alert-actions .btn{width:auto;min-width:96px}
+
+/* toast, snackbar e banner (padrao de feedback) */
+.app-toast{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom,0px));
+  transform:translateX(-50%) translateY(16px);z-index:4000;display:flex;align-items:center;gap:14px;
+  max-width:min(92vw,480px);padding:12px 18px;border-radius:12px;background:var(--paper);color:var(--text);
+  border:1px solid var(--line);border-left:5px solid var(--acc);
+  box-shadow:0 14px 34px rgb(0 0 0/.28);font-weight:600;opacity:0;pointer-events:none;
+  transition:opacity .25s ease,transform .25s ease}
+.app-toast.show{opacity:1;transform:translateX(-50%) translateY(0);pointer-events:auto}
+.app-toast[data-type="success"]{border-left-color:var(--ok-fg)}
+.app-toast[data-type="error"]{border-left-color:var(--danger)}
+.app-toast-action{flex:none;background:none;border:0;color:var(--acc);font:inherit;font-weight:800;cursor:pointer;padding:2px 0}
+.app-banner{background:var(--hover);color:var(--text);border:1px solid var(--line);
+  border-left:5px solid var(--acc);border-radius:12px;padding:12px 16px;margin:12px 0;font-weight:600}

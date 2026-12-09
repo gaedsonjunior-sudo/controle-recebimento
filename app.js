@@ -1,4 +1,48 @@
 
+/* Toast (sucesso/info, some sozinho) e Snackbar (erro com acao) */
+let toastTimer = null;
+window.showToastPadrao = function(message, type = 'success') {
+  let el = document.getElementById('appToast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'appToast';
+    el.setAttribute('role', 'status');
+    document.body.appendChild(el);
+  }
+  clearTimeout(toastTimer);
+  el.className = 'app-toast show';
+  el.dataset.type = type;
+  el.innerHTML = '';
+  const span = document.createElement('span');
+  span.textContent = message;
+  el.appendChild(span);
+  el.onclick = () => el.classList.remove('show');
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3500);
+}
+function showSnackbar(message, actionLabel, onAction) {
+  let el = document.getElementById('appToast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'appToast';
+    el.setAttribute('role', 'alert');
+    document.body.appendChild(el);
+  }
+  clearTimeout(toastTimer);
+  el.className = 'app-toast show';
+  el.dataset.type = 'error';
+  el.innerHTML = '';
+  const span = document.createElement('span');
+  span.textContent = message;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'app-toast-action';
+  btn.textContent = actionLabel;
+  btn.onclick = () => { el.classList.remove('show'); if (onAction) onAction(); };
+  el.append(span, btn);
+  el.onclick = null;
+  toastTimer = setTimeout(() => el.classList.remove('show'), 8000);
+}
+
 /* ===== Loading em botoes + modal de avisos (padrao visual do sistema) ===== */
 function setBtnLoading(btn, label, iconOnly) {
   if (!btn) return () => {};
@@ -404,7 +448,7 @@ async function loadNotasFiscaisInterno() {
     } catch (error) {
         if (seq !== reqSeq) return;
         console.error('Erro ao carregar notas:', error);
-        showToast('Erro ao carregar notas fiscais', 'error');
+        showSnackbar('Erro ao carregar notas fiscais.', 'Tentar novamente', () => loadNotasFiscais());
     } finally {
         if (seq === reqSeq) document.body.classList.remove('is-loading');
     }
@@ -777,6 +821,7 @@ async function handleNFSubmit(e) {
 
         closeNFModal();
         doneSave();
+        showToast('Nota fiscal salva.');
         await loadNotasFiscais();
 
     } catch (error) {
@@ -809,6 +854,7 @@ async function deleteNotaFiscal() {
         console.log('✅ Nota fiscal excluída');
         closeConfirmModal();
         doneDelete();
+        showToast('Nota fiscal excluída.');
         await loadNotasFiscais();
 
     } catch (error) {
@@ -836,9 +882,9 @@ function clearFilters(btn) {
 
 // Avisos em modal, no padrao visual do sistema
 function showToast(msg, tipo = 'success') {
-    const titles = { success: 'Sucesso', error: 'Erro', info: 'Aviso' };
     const clean = String(msg).replace(/^[\u{1F300}-\u{1FAFF}\u2600-\u27BF\uFE0F\s]+/u, '');
-    return showAlertModal(clean, titles[tipo] || 'Aviso', tipo);
+    if (tipo === 'error') return showAlertModal(clean, 'Erro', 'error');
+    return window.showToastPadrao(clean, tipo);
 }
 
 // ========================================
@@ -1029,7 +1075,7 @@ async function exportReportInterno() {
         link.click();
     } catch (err) {
         console.error('Erro ao gerar relatório:', err);
-        showToast('❌ Erro ao gerar o relatório.', 'error');
+        showSnackbar('Erro ao gerar o relatório.', 'Tentar novamente', exportReport);
         document.body.removeChild(wrapper);
         return;
     }
