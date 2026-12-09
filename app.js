@@ -1,3 +1,49 @@
+
+/* ===== Loading em botoes + modal de avisos (padrao visual do sistema) ===== */
+function setBtnLoading(btn, label, iconOnly) {
+  if (!btn) return () => {};
+  const original = btn.innerHTML;
+  btn.disabled = true;
+  btn.classList.add('btn-loading');
+  if (iconOnly) btn.classList.add('btn-loading-icon');
+  if (label) btn.textContent = label;
+  return () => {
+    btn.disabled = false;
+    btn.classList.remove('btn-loading', 'btn-loading-icon');
+    btn.innerHTML = original;
+  };
+}
+async function withBtnLoading(btn, label, fn, iconOnly) {
+  if (btn && btn.disabled) return;
+  const done = setBtnLoading(btn, label, iconOnly);
+  try { return await fn(); } finally { done(); }
+}
+function showAlertModal(message, title = 'Aviso', type = 'info') {
+  return new Promise(resolve => {
+    let overlay = document.getElementById('appAlertModal');
+    if (!overlay) {
+      overlay = document.createElement('div');
+      overlay.id = 'appAlertModal';
+      overlay.className = 'app-alert-overlay';
+      overlay.innerHTML = `<div class="app-alert-card" role="alertdialog" aria-modal="true">
+        <h3 class="app-alert-title"></h3>
+        <p class="app-alert-message"></p>
+        <div class="app-alert-actions"><button type="button" class="btn btn-primary app-alert-ok">OK</button></div>
+      </div>`;
+      document.body.appendChild(overlay);
+    }
+    overlay.querySelector('.app-alert-card').dataset.type = type;
+    overlay.querySelector('.app-alert-title').textContent = title;
+    overlay.querySelector('.app-alert-message').textContent = message;
+    overlay.classList.add('show');
+    const ok = overlay.querySelector('.app-alert-ok');
+    const close = () => { overlay.classList.remove('show'); resolve(true); };
+    ok.onclick = close;
+    overlay.onclick = e => { if (e.target === overlay) close(); };
+    ok.focus();
+  });
+}
+
 // Estado da aplicação
 let currentUser = null;
 let isAdmin = false;
@@ -57,6 +103,7 @@ function showConfigError() {
         `;
         loginError.classList.add('active');
     }
+    showAlertModal('Erro ao conectar com o banco de dados. Verifique o console (F12).', 'Erro', 'error');
 }
 
 // Verificar autenticação
@@ -158,11 +205,11 @@ function setupEventListeners() {
     document.getElementById('openDatePicker').addEventListener('click', toggleRangeCal);
     document.getElementById('filterData').addEventListener('click', toggleRangeCal);
     document.getElementById('filterStatus').addEventListener('change', applyFilters);
-    document.getElementById('clearFiltersBtn').addEventListener('click', clearFilters);
+    document.getElementById('clearFiltersBtn').addEventListener('click', e => clearFilters(e.currentTarget));
 
     // Paginação
-    document.getElementById('prevPage').addEventListener('click', () => changePage(currentPage - 1));
-    document.getElementById('nextPage').addEventListener('click', () => changePage(currentPage + 1));
+    document.getElementById('prevPage').addEventListener('click', e => changePage(currentPage - 1, e.currentTarget));
+    document.getElementById('nextPage').addEventListener('click', e => changePage(currentPage + 1, e.currentTarget));
 
     // Formatação de valores
     document.getElementById('nfValor').addEventListener('input', formatCurrency);
@@ -221,6 +268,9 @@ function setupSortListeners() {
 // Login
 async function handleLogin(e) {
     e.preventDefault();
+    const loginBtn = e.target.querySelector('button[type="submit"]');
+    if (loginBtn.disabled) return;
+    const doneLogin = setBtnLoading(loginBtn, 'Entrando...');
 
     const username = document.getElementById('username').value;
     const password = document.getElementById('password').value;
@@ -275,6 +325,7 @@ async function handleLogin(e) {
         showMainScreen();
 
     } catch (error) {
+        doneLogin();
         console.error('Erro no login:', error);
         loginError.textContent = error.message || 'Erro ao fazer login';
         loginError.classList.add('active');
@@ -283,7 +334,10 @@ async function handleLogin(e) {
 
 // Logout
 async function handleLogout() {
+    if (logoutBtn.disabled) return;
+    const doneLogout = setBtnLoading(logoutBtn, null, true);
     await supabaseClient.auth.signOut();
+    doneLogout();
     currentUser = null;
     isAdmin = false;
     showLoginScreen();
@@ -326,20 +380,25 @@ function buildNotasQuery() {
     return q.order(currentSortColumn, { ascending: currentSortDirection === 'asc', nullsFirst: false }).order('id');
 }
 
-async function loadNotasFiscais() {
+async function loadNotasFiscais(btn, label) {
+    if (btn && btn.disabled) return;
+    const done = setBtnLoading(btn, label || 'Carregando...');
+    try { await loadNotasFiscaisInterno(); } finally { done(); }
+}
+async function loadNotasFiscaisInterno() {
     const seq = ++reqSeq; // descarta respostas antigas se o usuário digitar rápido
     document.body.classList.add('is-loading');
     try {
         const from = (currentPage - 1) * recordsPerPage;
         const { data, error, count } = await buildNotasQuery().range(from, from + recordsPerPage - 1);
 
-        if (error && error.code === '42883' && !nfExact) { nfExact = true; return loadNotasFiscais(); }
+        if (error && error.code === '42883' && !nfExact) { nfExact = true; return loadNotasFiscaisInterno(); }
         if (seq !== reqSeq) return;
         if (error) throw error;
 
         totalCount = count ?? (data || []).length;
         const lastPage = Math.max(1, Math.ceil(totalCount / recordsPerPage));
-        if (!(data || []).length && currentPage > lastPage) { currentPage = lastPage; return loadNotasFiscais(); }
+        if (!(data || []).length && currentPage > lastPage) { currentPage = lastPage; return loadNotasFiscaisInterno(); }
         notasFiscais = data || [];
         renderNotasFiscais(notasFiscais);
     } catch (error) {
@@ -528,13 +587,13 @@ function updatePaginationUI(total, totalPages) {
 
     pageNumbers.innerHTML = pages.map(p => {
         if (p === '...') return `<span class="pagination-ellipsis">...</span>`;
-        return `<button class="page-num ${p === currentPage ? 'active' : ''}" onclick="changePage(${p})">${p}</button>`;
+        return `<button class="page-num ${p === currentPage ? 'active' : ''}" onclick="changePage(${p}, this)">${p}</button>`;
     }).join('');
 }
 
-function changePage(page) {
+function changePage(page, btn) {
     currentPage = parseInt(page);
-    loadNotasFiscais();
+    loadNotasFiscais(btn);
     window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -677,6 +736,9 @@ function closeConfirmModal() {
 // Submit form
 async function handleNFSubmit(e) {
     e.preventDefault();
+    const submitBtn = e.target.querySelector('button[type="submit"]');
+    if (submitBtn.disabled) return;
+    const doneSave = setBtnLoading(submitBtn, editingNFId ? 'Atualizando...' : 'Salvando...');
 
     const formData = {
         data: document.getElementById('nfData').value,
@@ -714,9 +776,11 @@ async function handleNFSubmit(e) {
         }
 
         closeNFModal();
+        doneSave();
         await loadNotasFiscais();
 
     } catch (error) {
+        doneSave();
         console.error('Erro ao salvar nota fiscal:', error);
         showToast('Erro ao salvar nota fiscal', 'error');
     }
@@ -724,14 +788,16 @@ async function handleNFSubmit(e) {
 
 // Deletar
 async function deleteNotaFiscal() {
-    if (!deleteNFId) return;
+    const deleteBtn = document.getElementById('confirmDeleteBtn');
+    if (!deleteNFId || deleteBtn.disabled) return;
 
     // ✅ usa a variável correta
     if (!isAdmin) {
-        alert('Você não tem permissão para excluir notas fiscais.');
+        showAlertModal('Você não tem permissão para excluir notas fiscais.', 'Aviso', 'error');
         return;
     }
 
+    const doneDelete = setBtnLoading(deleteBtn, 'Excluindo...');
     try {
         const { error } = await supabaseClient
             .from('notas_fiscais')
@@ -742,9 +808,11 @@ async function deleteNotaFiscal() {
 
         console.log('✅ Nota fiscal excluída');
         closeConfirmModal();
+        doneDelete();
         await loadNotasFiscais();
 
     } catch (error) {
+        doneDelete();
         console.error('Erro ao excluir nota fiscal:', error);
         showToast('Erro ao excluir nota fiscal', 'error');
     }
@@ -756,49 +824,21 @@ function applyFilters() {
     loadNotasFiscais();
 }
 
-function clearFilters() {
+function clearFilters(btn) {
     document.getElementById('filterFornecedor').value = '';
     document.getElementById('filterNF').value = '';
     document.getElementById('filterData').value = '';
     document.getElementById('filterStatus').value = '';
 
     clearRangeState();
-    applyFilters();
+    loadNotasFiscais(btn, 'Limpando...');
 }
 
-// ========================================
-// TOAST DE NOTIFICAÇÃO
-// ========================================
+// Avisos em modal, no padrao visual do sistema
 function showToast(msg, tipo = 'success') {
-    // Remove toast anterior se existir
-    const existing = document.getElementById('appToast');
-    if (existing) existing.remove();
-
-    const edge = { success: '#14663B', info: 'var(--acc)', error: '#B42318' };
-    const toast = document.createElement('div');
-    toast.id = 'appToast';
-    toast.setAttribute('role', 'status');
-    toast.style.cssText = `position:fixed;bottom:calc(24px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%) translateY(20px);
-        background:var(--sec);color:var(--on-sec);border-left:5px solid ${edge[tipo] || edge.success};padding:12px 20px;border-radius:12px;
-        font:500 14px 'DM Sans',sans-serif;box-shadow:0 12px 30px rgba(0,0,0,.3);z-index:9999;opacity:0;
-        transition:opacity .25s ease,transform .25s ease;max-width:90vw;text-align:center;`;
-    toast.textContent = msg;
-    document.body.appendChild(toast);
-
-    // Animar entrada
-    requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-            toast.style.opacity = '1';
-            toast.style.transform = 'translateX(-50%) translateY(0)';
-        });
-    });
-
-    // Remover após 3.5s
-    setTimeout(() => {
-        toast.style.opacity = '0';
-        toast.style.transform = 'translateX(-50%) translateY(10px)';
-        setTimeout(() => toast.remove(), 300);
-    }, 3500);
+    const titles = { success: 'Sucesso', error: 'Erro', info: 'Aviso' };
+    const clean = String(msg).replace(/^[\u{1F300}-\u{1FAFF}\u2600-\u27BF\uFE0F\s]+/u, '');
+    return showAlertModal(clean, titles[tipo] || 'Aviso', tipo);
 }
 
 // ========================================
@@ -815,6 +855,10 @@ function ensureHtml2Canvas() {
 }
 
 async function exportReport() {
+    if (exportReportBtn.disabled) return;
+    await withBtnLoading(exportReportBtn, 'Gerando...', exportReportInterno);
+}
+async function exportReportInterno() {
     const linhas = document.querySelectorAll('#notasTableBody tr');
     const notas  = [];
 
@@ -971,7 +1015,6 @@ async function exportReport() {
     document.body.appendChild(wrapper);
     const container = wrapper.querySelector('#relatorioContainer');
 
-    showToast('⏳ Gerando relatório...', 'info');
 
     try {
         await ensureHtml2Canvas();

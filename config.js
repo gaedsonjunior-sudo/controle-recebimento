@@ -19,5 +19,5 @@ try {
     
 } catch (error) {
     console.error('❌ Erro ao inicializar Supabase:', error);
-    alert('Erro ao conectar com o banco de dados. Verifique o console (F12).');
+    // O aviso em modal e mostrado pelo app.js (showConfigError).
 }
