@@ -2,18 +2,18 @@
    60% --bg · 30% --sec · 10% --acc (acento só em preenchimentos, nunca texto pequeno) */
 :root{--bg:#F4F6F7;--paper:#fff;--sec:#22406B;--on-sec:#F4F6F7;--on-sec-rgb:244 246 247;--on-sec-muted:#C6D0DE;
 --acc:#FF9F1C;--acc-rgb:255 159 28;--on-acc:#22406B;--text:#22406B;--muted:#4D6283;--line:rgb(34 64 107/.16);--field:rgb(34 64 107/.38);
---hover:rgb(34 64 107/.05);--ring:#22406B;--shadow:0 8px 22px rgb(34 64 107/.14);--glow1:rgb(255 159 28/.14);--glow2:rgb(34 64 107/.10);
+--hover:rgb(34 64 107/.05);--shadow:0 8px 22px rgb(34 64 107/.14);--glow1:rgb(255 159 28/.14);--glow2:rgb(34 64 107/.10);
 --ok-bg:#E3F4EA;--ok-fg:#14663B;--bad-bg:#FBE4E1;--bad-fg:#A3261B;--pend-bg:rgb(255 159 28/.22);--pend-fg:#7A4300;--danger:#B42318}
 @media(prefers-color-scheme:dark){:root{--bg:#172D4D;--paper:#1E3A60;--sec:#F4F1EA;--on-sec:#172D4D;--on-sec-rgb:23 45 77;--on-sec-muted:#4B5B78;
 --acc:#B58A45;--acc-rgb:181 138 69;--on-acc:#0F2038;--text:#F4F1EA;--muted:#B9C0CE;--line:rgb(244 241 234/.16);--field:rgb(244 241 234/.40);
---hover:rgb(244 241 234/.06);--ring:#F4F1EA;--shadow:0 8px 24px rgb(4 10 24/.45);--glow1:rgb(88 56 160/.40);--glow2:rgb(181 138 69/.14);
+--hover:rgb(244 241 234/.06);--shadow:0 8px 24px rgb(4 10 24/.45);--glow1:rgb(88 56 160/.40);--glow2:rgb(181 138 69/.14);
 --ok-bg:rgb(52 168 110/.2);--ok-fg:#8EE0B3;--bad-bg:rgb(240 100 90/.2);--bad-fg:#FFB4AB;--pend-bg:rgb(181 138 69/.28);--pend-fg:#F0D3A0;--danger:#C93C32}}
 *,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
 body{font:400 15px/1.5 'DM Sans',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;-webkit-font-smoothing:antialiased;
 background-image:radial-gradient(60% 40% at 0 0,var(--glow1),transparent 70%),radial-gradient(50% 35% at 100% 0,var(--glow2),transparent 70%);background-repeat:no-repeat}
 body.modal-open{overflow:hidden}
 button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer;background:none;border:0}
-:focus-visible{outline:3px solid var(--ring);outline-offset:2px}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .screen{display:none}.screen.active{display:block}
 .desktop-only{display:revert}.mobile-only{display:none}
 .text-muted{color:var(--muted);font-size:13px}
@@ -34,7 +34,7 @@ input,select,textarea{width:100%;max-width:100%;min-width:0;min-height:44px;padd
 .form-group{min-width:0;max-width:100%;overflow:hidden}
 .modal-header h2{font-size:17px}
 textarea{resize:vertical}input::placeholder,textarea::placeholder{color:var(--muted);opacity:.8}
-input:focus,select:focus,textarea:focus{border-color:var(--acc);outline:3px solid var(--ring);outline-offset:0}
+input:focus,select:focus,textarea:focus{border-color:var(--acc);outline:none;box-shadow:0 0 0 3px rgb(var(--acc-rgb)/.25)}
 input[readonly]{background:var(--hover);color:var(--muted);cursor:not-allowed}
 /* botões */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:12px;font-weight:600;border:1px solid transparent;transition:background-color .15s,border-color .15s,transform .15s}
@@ -222,3 +222,17 @@ html{background:var(--bg)}
 .app-toast-action{flex:none;background:none;border:0;color:var(--acc);font:inherit;font-weight:800;cursor:pointer;padding:2px 0}
 .app-banner{background:var(--hover);color:var(--text);border:1px solid var(--line);
   border-left:5px solid var(--acc);border-radius:12px;padding:12px 16px;margin:12px 0;font-weight:600}
+
+/* Conferencia de acatamento por planilha */
+.acatamento-modal-content{max-width:640px;max-height:90vh;overflow-y:auto}
+.acatamento-body{text-align:left;padding:20px 22px 8px}
+.acatamento-actions{padding:12px 20px 16px}
+.acatamento-intro{margin-bottom:12px}
+.acatamento-counts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+.acatamento-count{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
+.acatamento-count b{display:block;font-size:20px}
+.acatamento-count span{font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.acatamento-section{margin-top:12px}
+.acatamento-section h4{font-size:13px;margin-bottom:6px}
+.acatamento-lista{max-height:120px;overflow-y:auto;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13px;display:grid;gap:2px}
+@media(max-width:768px){.acatamento-counts{grid-template-columns:1fr 1fr}}

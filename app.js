@@ -189,6 +189,10 @@ function updateUserDisplay() {
     userRoleElements.forEach(el => {
         el.textContent = isAdmin ? 'Administrador' : 'Fiscal';
     });
+
+    // Conferência de acatamento: só o administrador marca notas em lote
+    const acatamentoBtn = document.getElementById('acatamentoBtn');
+    if (acatamentoBtn) acatamentoBtn.style.display = isAdmin ? '' : 'none';
 }
 
 // Event Listeners
@@ -213,6 +217,20 @@ function setupEventListeners() {
 
     // Exportar Relatório — único listener
     exportReportBtn.addEventListener('click', exportReport);
+
+    // Conferência de acatamento por planilha
+    const acatamentoBtn = document.getElementById('acatamentoBtn');
+    if (acatamentoBtn) acatamentoBtn.addEventListener('click', () => {
+        if (!isAdmin) { showAlertModal('Somente o administrador pode conferir o acatamento.', 'Aviso', 'error'); return; }
+        document.getElementById('acatamentoFile').click();
+    });
+    const acatamentoFile = document.getElementById('acatamentoFile');
+    if (acatamentoFile) acatamentoFile.addEventListener('change', handleAcatamentoFile);
+    document.getElementById('closeAcatamentoModal').addEventListener('click', closeAcatamentoModal);
+    document.getElementById('acatamentoCancelBtn').addEventListener('click', closeAcatamentoModal);
+    document.getElementById('acatamentoOkBtn').addEventListener('click', closeAcatamentoModal);
+    document.getElementById('acatamentoConfirmBtn').addEventListener('click', e => confirmAcatamento(e.currentTarget));
+    document.getElementById('acatamentoCopyBtn').addEventListener('click', e => copyAcatamentoResumo(e.currentTarget));
 
     // Sidebar Toggle (mobile)
     const sidebarToggle = document.getElementById('sidebarToggle');
@@ -255,7 +273,8 @@ function setupEventListeners() {
     document.getElementById('prevPage').addEventListener('click', e => changePage(currentPage - 1, e.currentTarget));
     document.getElementById('nextPage').addEventListener('click', e => changePage(currentPage + 1, e.currentTarget));
 
-    // Formatação de valores
+    
+// Formatação de valores
     document.getElementById('nfValor').addEventListener('input', formatCurrency);
     document.getElementById('nfNumero').addEventListener('input', formatNF);
 
@@ -266,10 +285,19 @@ function setupEventListeners() {
     confirmModal.addEventListener('click', (e) => {
         if (e.target === confirmModal) closeConfirmModal();
     });
+    const acatamentoModal = document.getElementById('acatamentoModal');
+    if (acatamentoModal) acatamentoModal.addEventListener('click', (e) => {
+        if (e.target === acatamentoModal) closeAcatamentoModal();
+    });
 
     // ESC fecha qualquer modal aberto (e o calendário de período)
     document.addEventListener('keydown', (e) => {
         if (e.key !== 'Escape') return;
+        const acatamentoModal = document.getElementById('acatamentoModal');
+        if (acatamentoModal && acatamentoModal.classList.contains('active')) {
+            closeAcatamentoModal();
+            return;
+        }
         if (confirmModal.classList.contains('active')) {
             closeConfirmModal();
             return;
@@ -1109,6 +1137,287 @@ ${listaNao}`;
         showToast('✅ Relatório salvo e texto copiado para o WhatsApp!', 'success');
     } catch {
         showToast('✅ Relatório salvo! (texto não pôde ser copiado)', 'success');
+    }
+}
+
+// ========================================
+// CONFERÊNCIA DE ACATAMENTO POR PLANILHA
+// Regra: procura o número da NF nas colunas "Número Dcto" e "NF Produtor".
+// Consulta só as notas "Não Acatada" do sistema, de qualquer data (uma
+// nota do dia 08 pode ser acatada na conferência do dia 10). Só nota
+// "Não Acatada" vira "Acatada". "Devolvida" não muda e nota que não está
+// na planilha fica "Não Acatada". "No sistema e sem planilha" lista só
+// as pendentes ("Não Acatada") da(s) data(s) da conferência (coluna
+// Mvto, quando existe); sem data na planilha, lista todas as pendentes.
+// Número "0" na planilha é ignorado. Os números da planilha que não
+// estão entre as pendentes são checados um a um no sistema, só para
+// saber se já estavam acatados/devolvidos ou se não existem.
+// ========================================
+let acatamentoState = null;
+let acatamentoResumoTexto = '';
+
+function ensureXLSX() {
+    if (window.XLSX) return Promise.resolve();
+    return new Promise((ok, fail) => {
+        const sc = document.createElement('script');
+        sc.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+        sc.onload = ok; sc.onerror = () => fail(new Error('xlsx'));
+        document.head.appendChild(sc);
+    });
+}
+
+function normalizeNF(v) {
+    if (v === null || v === undefined) return '';
+    const digits = String(v).replace(/\D/g, '');
+    if (!digits || /^0+$/.test(digits)) return '';
+    return digits.replace(/^0+(?=\d)/, '');
+}
+
+function normalizeHeader(v) {
+    return String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+function dateToISO(v) {
+    if (v === null || v === undefined || v === '') return '';
+    if (v instanceof Date && !isNaN(v)) {
+        return v.getFullYear() + '-' + String(v.getMonth() + 1).padStart(2, '0') + '-' + String(v.getDate()).padStart(2, '0');
+    }
+    if (typeof v === 'number') {
+        const d = new Date(Math.round((v - 25569) * 86400 * 1000));
+        return isNaN(d) ? '' : d.toISOString().slice(0, 10);
+    }
+    const s = String(v).trim();
+    let m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+    if (m) return m[3] + '-' + m[2] + '-' + m[1];
+    m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return s.slice(0, 10);
+    return '';
+}
+
+async function fetchAllNotasForAcatamento() {
+    // Só as pendentes, de qualquer data: uma nota do dia 08 pode ser
+    // acatada na conferência do dia 10.
+    const all = [];
+    const PAGE = 1000;
+    for (let from = 0; ; from += PAGE) {
+        const { data, error } = await supabaseClient
+            .from('notas_fiscais')
+            .select('id,data,fornecedor,numero_nf,status')
+            .eq('status', 'Não Acatada')
+            .order('data', { ascending: false })
+            .range(from, from + PAGE - 1);
+        if (error) throw error;
+        all.push(...(data || []));
+        if (!data || data.length < PAGE) break;
+    }
+    return all;
+}
+
+// Checagem pontual, só dos números da planilha que não estavam entre
+// as pendentes: distingue "já acatada/devolvida" de "sem nota no sistema".
+async function fetchNotasByNumbers(numbers) {
+    if (!numbers.length) return [];
+    let q = supabaseClient.from('notas_fiscais')
+        .select('id,data,fornecedor,numero_nf,status')
+        .in('numero_nf', numbers);
+    let { data, error } = await q;
+    if (error && error.code === '42883') {
+        ({ data, error } = await supabaseClient.from('notas_fiscais')
+            .select('id,data,fornecedor,numero_nf,status')
+            .in('numero_nf', numbers.map(Number)));
+    }
+    if (error) throw error;
+    return data || [];
+}
+
+function openAcatamentoModal() {
+    document.getElementById('acatamentoModal').classList.add('active');
+    document.body.classList.add('modal-open');
+}
+
+function closeAcatamentoModal() {
+    document.getElementById('acatamentoModal').classList.remove('active');
+    if (!nfModal.classList.contains('active') && !confirmModal.classList.contains('active')) {
+        document.body.classList.remove('modal-open');
+    }
+    const fileInput = document.getElementById('acatamentoFile');
+    if (fileInput) fileInput.value = '';
+}
+
+function setAcatamentoMode(mode) {
+    const show = (id, visible) => { const el = document.getElementById(id); if (el) el.style.display = visible ? '' : 'none'; };
+    show('acatamentoCancelBtn', mode === 'preview');
+    show('acatamentoConfirmBtn', mode === 'preview');
+    show('acatamentoCopyBtn', mode === 'result');
+    show('acatamentoOkBtn', mode === 'result');
+}
+
+function acatamentoListHTML(title, items, emptyText) {
+    if (!items.length) return '<div class="acatamento-section"><h4>' + esc(title) + '</h4><p class="text-muted">' + esc(emptyText) + '</p></div>';
+    const shown = items.slice(0, 50);
+    const extra = items.length - shown.length;
+    return '<div class="acatamento-section"><h4>' + esc(title) + ' (' + items.length + ')</h4>' +
+        '<div class="acatamento-lista">' + shown.map(i => '<div>' + esc(i) + '</div>').join('') + '</div>' +
+        (extra > 0 ? '<p class="text-muted">+ ' + extra + ' outras</p>' : '') + '</div>';
+}
+
+function renderAcatamentoPreview(s) {
+    const body = document.getElementById('acatamentoBody');
+    const confirmBtn = document.getElementById('acatamentoConfirmBtn');
+    confirmBtn.textContent = s.toUpdate.length ? 'Marcar ' + s.toUpdate.length + (s.toUpdate.length === 1 ? ' nota como Acatada' : ' notas como Acatada') : 'Nada para marcar';
+    confirmBtn.disabled = !s.toUpdate.length;
+    body.innerHTML =
+        '<p class="acatamento-intro">Planilha <strong>' + esc(s.fileName) + '</strong> - ' + s.sheetNumbers.length + ' números na planilha, ' + s.totalNotas + ' notas Não Acatada consultadas (qualquer data).</p>' +
+        '<div class="acatamento-counts">' +
+        '<div class="acatamento-count"><b>' + s.toUpdate.length + '</b><span>Serão acatadas</span></div>' +
+        '<div class="acatamento-count"><b>' + s.already.length + '</b><span>Já acatadas</span></div>' +
+        '<div class="acatamento-count"><b>' + s.sheetMissing.length + '</b><span>Na planilha, sem sistema</span></div>' +
+        '<div class="acatamento-count"><b>' + s.systemMissing.length + '</b><span>No sistema, sem planilha</span></div>' +
+        '<div class="acatamento-count"><b>' + s.devolvidas.length + '</b><span>Devolvidas (não mudam)</span></div>' +
+        '</div>' +
+        '<p class="text-muted">Só notas Não Acatada viram Acatada. Nota que não está na planilha fica Não Acatada.</p>' +
+        acatamentoListHTML('Na planilha e sem nota no sistema', s.sheetMissing.map(n => 'NF ' + formatNFNumber(n)), 'Nenhuma - todas as NFs da planilha estão no sistema.') +
+        acatamentoListHTML('No sistema e sem nota na planilha - pendentes do período', s.systemMissing.map(n => 'NF ' + formatNFNumber(n.numero_nf) + ' - ' + n.fornecedor + ' - ' + formatDate(n.data)), 'Nenhuma - todas as pendentes do período estão na planilha.');
+    setAcatamentoMode('preview');
+    openAcatamentoModal();
+}
+
+function renderAcatamentoResult(s) {
+    const body = document.getElementById('acatamentoBody');
+    body.innerHTML =
+        '<p class="acatamento-intro"><strong>' + s.acatadasAgora + '</strong> ' + (s.acatadasAgora === 1 ? 'nota marcada' : 'notas marcadas') + ' como Acatada.</p>' +
+        '<div class="acatamento-counts">' +
+        '<div class="acatamento-count"><b>' + s.acatadasAgora + '</b><span>Acatadas agora</span></div>' +
+        '<div class="acatamento-count"><b>' + s.already.length + '</b><span>Já acatadas</span></div>' +
+        '<div class="acatamento-count"><b>' + s.sheetMissing.length + '</b><span>Na planilha, sem sistema</span></div>' +
+        '<div class="acatamento-count"><b>' + s.systemMissing.length + '</b><span>No sistema, sem planilha</span></div>' +
+        '<div class="acatamento-count"><b>' + s.falhas.length + '</b><span>Não atualizadas</span></div>' +
+        '</div>' +
+        acatamentoListHTML('Na planilha e sem nota no sistema', s.sheetMissing.map(n => 'NF ' + formatNFNumber(n)), 'Nenhuma - todas as NFs da planilha estão no sistema.') +
+        acatamentoListHTML('No sistema e sem nota na planilha - pendentes do período', s.systemMissing.map(n => 'NF ' + formatNFNumber(n.numero_nf) + ' - ' + n.fornecedor + ' - ' + formatDate(n.data)), 'Nenhuma - todas as pendentes do período estão na planilha.') +
+        (s.falhas.length ? acatamentoListHTML('Não foi possível atualizar', s.falhas.map(n => 'NF ' + formatNFNumber(n)), 'Nenhuma.') : '');
+    setAcatamentoMode('result');
+    openAcatamentoModal();
+}
+
+function buildAcatamentoResumo(s) {
+    const hoje = new Date().toLocaleDateString('pt-BR');
+    const linhas = [
+        'Conferência de acatamento - ' + hoje,
+        'Planilha: ' + s.fileName,
+        '',
+        'Acatadas agora: ' + s.acatadasAgora,
+        'Já acatadas: ' + s.already.length,
+        'Na planilha e sem nota no sistema (' + s.sheetMissing.length + '): ' + (s.sheetMissing.length ? s.sheetMissing.map(n => 'NF ' + formatNFNumber(n)).join(', ') : 'nenhuma'),
+        'No sistema e sem nota na planilha (' + s.systemMissing.length + '): ' + (s.systemMissing.length ? s.systemMissing.map(n => 'NF ' + formatNFNumber(n.numero_nf) + ' - ' + n.fornecedor).join(', ') : 'nenhuma')
+    ];
+    if (s.falhas.length) linhas.push('Não atualizadas (' + s.falhas.length + '): ' + s.falhas.map(n => 'NF ' + formatNFNumber(n)).join(', '));
+    return linhas.join('\n');
+}
+
+async function handleAcatamentoFile(e) {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!isAdmin) { showAlertModal('Somente o administrador pode conferir o acatamento.', 'Aviso', 'error'); return; }
+    const btn = document.getElementById('acatamentoBtn');
+    await withBtnLoading(btn, 'Lendo...', async () => {
+        try {
+            await ensureXLSX();
+            const buf = await file.arrayBuffer();
+            const wb = XLSX.read(buf, { type: 'array', cellDates: true });
+            const ws = wb.Sheets[wb.SheetNames[0]];
+            if (!ws) throw new Error('Planilha vazia');
+            const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: null, raw: true });
+            let headerIdx = -1, colDcto = -1, colProd = -1, colMvto = -1;
+            for (let i = 0; i < rows.length; i++) {
+                const norm = (rows[i] || []).map(normalizeHeader);
+                const d = norm.indexOf('numero dcto');
+                const p = norm.indexOf('nf produtor');
+                if (d >= 0 && p >= 0) { headerIdx = i; colDcto = d; colProd = p; colMvto = norm.indexOf('mvto'); break; }
+            }
+            if (headerIdx < 0) {
+                showAlertModal('Não encontrei as colunas Número Dcto e NF Produtor na planilha.', 'Planilha inválida', 'error');
+                return;
+            }
+            const sheetSet = new Set();
+            const sheetDates = new Set();
+            for (let i = headerIdx + 1; i < rows.length; i++) {
+                const row = rows[i] || [];
+                [colDcto, colProd].forEach(c => { const n = normalizeNF(row[c]); if (n) sheetSet.add(n); });
+                if (colMvto >= 0) { const d = dateToISO(row[colMvto]); if (d) sheetDates.add(d); }
+            }
+            const sheetNumbers = [...sheetSet].sort((a, b) => Number(a) - Number(b));
+            if (!sheetNumbers.length) {
+                showAlertModal('Nenhum número de NF válido nas colunas Número Dcto e NF Produtor.', 'Planilha inválida', 'error');
+                return;
+            }
+            const notas = await fetchAllNotasForAcatamento();
+            const byNumber = new Map();
+            const addToByNumber = n => {
+                const num = normalizeNF(n.numero_nf);
+                if (!num) return;
+                if (!byNumber.has(num)) byNumber.set(num, []);
+                byNumber.get(num).push(n);
+            };
+            notas.forEach(addToByNumber);
+            // Números da planilha que não estavam entre as pendentes:
+            // checagem pontual para não confundir "já acatada" com "sem nota".
+            const notPending = sheetNumbers.filter(num => !byNumber.has(num));
+            (await fetchNotasByNumbers(notPending)).forEach(addToByNumber);
+            const toUpdate = [], already = [], devolvidas = [];
+            sheetNumbers.forEach(num => {
+                (byNumber.get(num) || []).forEach(n => {
+                    if (n.status === 'Não Acatada') toUpdate.push(n);
+                    else if (n.status === 'Acatada') already.push(n);
+                    else if (n.status === 'Devolvida') devolvidas.push(n);
+                });
+            });
+            const sheetMissing = sheetNumbers.filter(num => !byNumber.has(num));
+            const systemMissing = notas.filter(n =>
+                n.status === 'Não Acatada' &&
+                !sheetSet.has(normalizeNF(n.numero_nf)) &&
+                (!sheetDates.size || sheetDates.has(n.data))
+            ).sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : 0));
+            acatamentoState = { fileName: file.name, sheetNumbers, totalNotas: notas.length, toUpdate, already, devolvidas, sheetMissing, systemMissing, acatadasAgora: 0, falhas: [] };
+            renderAcatamentoPreview(acatamentoState);
+        } catch (err) {
+            console.error('Erro na conferência de acatamento:', err);
+            showSnackbar('Erro ao ler a planilha.', 'Tentar novamente', () => document.getElementById('acatamentoFile').click());
+        }
+    });
+}
+
+async function confirmAcatamento(btn) {
+    const s = acatamentoState;
+    if (!s || !s.toUpdate.length) return;
+    await withBtnLoading(btn, 'Marcando...', async () => {
+        let ok = 0;
+        const falhas = [];
+        for (const nota of s.toUpdate) {
+            const { error } = await supabaseClient.from('notas_fiscais').update({ status: 'Acatada' }).eq('id', nota.id);
+            if (error) { console.error('Erro ao acatar NF', nota.numero_nf, error); falhas.push(normalizeNF(nota.numero_nf)); }
+            else ok++;
+        }
+        s.acatadasAgora = ok;
+        s.falhas = falhas;
+        acatamentoResumoTexto = buildAcatamentoResumo(s);
+        closeAcatamentoModal();
+        await loadNotasFiscais();
+        if (falhas.length) showToast('Conferência feita, mas ' + falhas.length + ' não ' + (falhas.length === 1 ? 'foi atualizada' : 'foram atualizadas') + '.', 'info');
+        else showToast(ok + (ok === 1 ? ' nota marcada como Acatada.' : ' notas marcadas como Acatada.'));
+        renderAcatamentoResult(s);
+    });
+}
+
+async function copyAcatamentoResumo(btn) {
+    if (!acatamentoResumoTexto) return;
+    try {
+        await navigator.clipboard.writeText(acatamentoResumoTexto);
+        showToast('Resumo copiado.');
+    } catch {
+        showToast('Não foi possível copiar o resumo', 'error');
     }
 }
 

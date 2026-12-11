@@ -88,6 +88,11 @@
                             <i class="fas fa-download"></i>
                             <span class="btn-text">Exportar</span>
                         </button>
+                        <button id="acatamentoBtn" class="btn btn-secondary" aria-label="Conferir acatamento por planilha">
+                            <i class="fas fa-file-invoice"></i>
+                            <span class="btn-text">Conferir acatamento</span>
+                        </button>
+                        <input type="file" id="acatamentoFile" accept=".xlsx,.xls" hidden>
                         <button id="newNFBtn" class="btn btn-primary">
                             <i class="fas fa-plus"></i>
                             <span class="btn-text">Nova Nota Fiscal</span>
@@ -344,6 +349,25 @@
             <div class="form-actions">
                 <button type="button" class="btn btn-secondary" id="cancelDeleteBtn">Cancelar</button>
                 <button type="button" class="btn btn-danger" id="confirmDeleteBtn">Excluir</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Conferência de acatamento -->
+    <div id="acatamentoModal" class="modal">
+        <div class="modal-content acatamento-modal-content">
+            <div class="modal-header">
+                <h2>Conferência de acatamento</h2>
+                <button class="modal-close" id="closeAcatamentoModal">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="modal-body acatamento-body" id="acatamentoBody"></div>
+            <div class="form-actions acatamento-actions">
+                <button type="button" class="btn btn-secondary" id="acatamentoCancelBtn">Cancelar</button>
+                <button type="button" class="btn btn-primary" id="acatamentoConfirmBtn">Confirmar</button>
+                <button type="button" class="btn btn-secondary" id="acatamentoCopyBtn">Copiar resumo</button>
+                <button type="button" class="btn btn-primary" id="acatamentoOkBtn">OK</button>
             </div>
         </div>
     </div>
