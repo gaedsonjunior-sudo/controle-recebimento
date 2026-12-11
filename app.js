@@ -1268,17 +1268,15 @@ function renderAcatamentoPreview(s) {
     confirmBtn.textContent = s.toUpdate.length ? 'Marcar ' + s.toUpdate.length + (s.toUpdate.length === 1 ? ' nota como Acatada' : ' notas como Acatada') : 'Nada para marcar';
     confirmBtn.disabled = !s.toUpdate.length;
     body.innerHTML =
-        '<p class="acatamento-intro">Planilha <strong>' + esc(s.fileName) + '</strong> - ' + s.sheetNumbers.length + ' números na planilha, ' + s.totalNotas + ' notas Não Acatada consultadas (qualquer data).</p>' +
+        '<p class="acatamento-intro">Planilha <strong>' + esc(s.fileName) + '</strong> - ' + s.sheetNumbers.length + ' números na planilha, ' + s.totalNotas + ' notas Não Acatada consultadas.</p>' +
         '<div class="acatamento-counts">' +
         '<div class="acatamento-count"><b>' + s.toUpdate.length + '</b><span>Serão acatadas</span></div>' +
         '<div class="acatamento-count"><b>' + s.already.length + '</b><span>Já acatadas</span></div>' +
-        '<div class="acatamento-count"><b>' + s.sheetMissing.length + '</b><span>Na planilha, sem sistema</span></div>' +
-        '<div class="acatamento-count"><b>' + s.systemMissing.length + '</b><span>No sistema, sem planilha</span></div>' +
-        '<div class="acatamento-count"><b>' + s.devolvidas.length + '</b><span>Devolvidas (não mudam)</span></div>' +
+        '<div class="acatamento-count"><b>' + s.sheetMissing.length + '</b><span>Só no Flex</span></div>' +
+        '<div class="acatamento-count"><b>' + s.systemMissing.length + '</b><span>Não Acatadas</span></div>' +
         '</div>' +
-        '<p class="text-muted">Só notas Não Acatada viram Acatada. Nota que não está na planilha fica Não Acatada.</p>' +
-        acatamentoListHTML('Na planilha e sem nota no sistema', s.sheetMissing.map(n => 'NF ' + formatNFNumber(n)), 'Nenhuma - todas as NFs da planilha estão no sistema.') +
-        acatamentoListHTML('No sistema e sem nota na planilha - pendentes do período', s.systemMissing.map(n => 'NF ' + formatNFNumber(n.numero_nf) + ' - ' + n.fornecedor + ' - ' + formatDate(n.data)), 'Nenhuma - todas as pendentes do período estão na planilha.');
+        acatamentoListHTML('No Flex e sem nota no nosso controle', s.sheetMissing.map(n => 'NF ' + formatNFNumber(n)), 'Nenhuma - todas as NFs da planilha estão no sistema.') +
+        acatamentoListHTML('Foram recebidas, mas não foram acatadas', s.systemMissing.map(n => 'NF ' + formatNFNumber(n.numero_nf) + ' - ' + n.fornecedor + ' - ' + formatDate(n.data)), 'Nenhuma - todas as pendentes do período estão na planilha.');
     setAcatamentoMode('preview');
     openAcatamentoModal();
 }
@@ -1290,12 +1288,12 @@ function renderAcatamentoResult(s) {
         '<div class="acatamento-counts">' +
         '<div class="acatamento-count"><b>' + s.acatadasAgora + '</b><span>Acatadas agora</span></div>' +
         '<div class="acatamento-count"><b>' + s.already.length + '</b><span>Já acatadas</span></div>' +
-        '<div class="acatamento-count"><b>' + s.sheetMissing.length + '</b><span>Na planilha, sem sistema</span></div>' +
-        '<div class="acatamento-count"><b>' + s.systemMissing.length + '</b><span>No sistema, sem planilha</span></div>' +
+        '<div class="acatamento-count"><b>' + s.sheetMissing.length + '</b><span>Só no Flex</span></div>' +
+        '<div class="acatamento-count"><b>' + s.systemMissing.length + '</b><span>Não Acatadas</span></div>' +
         '<div class="acatamento-count"><b>' + s.falhas.length + '</b><span>Não atualizadas</span></div>' +
         '</div>' +
-        acatamentoListHTML('Na planilha e sem nota no sistema', s.sheetMissing.map(n => 'NF ' + formatNFNumber(n)), 'Nenhuma - todas as NFs da planilha estão no sistema.') +
-        acatamentoListHTML('No sistema e sem nota na planilha - pendentes do período', s.systemMissing.map(n => 'NF ' + formatNFNumber(n.numero_nf) + ' - ' + n.fornecedor + ' - ' + formatDate(n.data)), 'Nenhuma - todas as pendentes do período estão na planilha.') +
+        acatamentoListHTML('No Flex e sem nota no nosso controle', s.sheetMissing.map(n => 'NF ' + formatNFNumber(n)), 'Nenhuma - todas as NFs da planilha estão no sistema.') +
+        acatamentoListHTML('Foram recebidas, mas não foram acatadas', s.systemMissing.map(n => 'NF ' + formatNFNumber(n.numero_nf) + ' - ' + n.fornecedor + ' - ' + formatDate(n.data)), 'Nenhuma - todas as pendentes do período estão na planilha.') +
         (s.falhas.length ? acatamentoListHTML('Não foi possível atualizar', s.falhas.map(n => 'NF ' + formatNFNumber(n)), 'Nenhuma.') : '');
     setAcatamentoMode('result');
     openAcatamentoModal();
@@ -1309,8 +1307,8 @@ function buildAcatamentoResumo(s) {
         '',
         'Acatadas agora: ' + s.acatadasAgora,
         'Já acatadas: ' + s.already.length,
-        'Na planilha e sem nota no sistema (' + s.sheetMissing.length + '): ' + (s.sheetMissing.length ? s.sheetMissing.map(n => 'NF ' + formatNFNumber(n)).join(', ') : 'nenhuma'),
-        'No sistema e sem nota na planilha (' + s.systemMissing.length + '): ' + (s.systemMissing.length ? s.systemMissing.map(n => 'NF ' + formatNFNumber(n.numero_nf) + ' - ' + n.fornecedor).join(', ') : 'nenhuma')
+        'No Flex e sem nota no nosso controle (' + s.sheetMissing.length + '): ' + (s.sheetMissing.length ? s.sheetMissing.map(n => 'NF ' + formatNFNumber(n)).join(', ') : 'nenhuma'),
+        'Foram recebidas, mas não foram acatadas (' + s.systemMissing.length + '): ' + (s.systemMissing.length ? s.systemMissing.map(n => 'NF ' + formatNFNumber(n.numero_nf) + ' - ' + n.fornecedor).join(', ') : 'nenhuma')
     ];
     if (s.falhas.length) linhas.push('Não atualizadas (' + s.falhas.length + '): ' + s.falhas.map(n => 'NF ' + formatNFNumber(n)).join(', '));
     return linhas.join('\n');
