@@ -1146,9 +1146,8 @@ ${listaNao}`;
 // Consulta só as notas "Não Acatada" do sistema, de qualquer data (uma
 // nota do dia 08 pode ser acatada na conferência do dia 10). Só nota
 // "Não Acatada" vira "Acatada". "Devolvida" não muda e nota que não está
-// na planilha fica "Não Acatada". "No sistema e sem planilha" lista só
-// as pendentes ("Não Acatada") da(s) data(s) da conferência (coluna
-// Mvto, quando existe); sem data na planilha, lista todas as pendentes.
+// na planilha fica "Não Acatada". "Não Acatadas" lista todas as
+// pendentes ("Não Acatada") sem nota na planilha, de qualquer data.
 // Número "0" na planilha é ignorado. Os números da planilha que não
 // estão entre as pendentes são checados um a um no sistema, só para
 // saber se já estavam acatados/devolvidos ou se não existem.
@@ -1370,13 +1369,11 @@ async function handleAcatamentoFile(e) {
                 return;
             }
             const sheetSet = new Set();
-            const sheetDates = new Set();
             const sheetInfo = new Map();
             for (let i = headerIdx + 1; i < rows.length; i++) {
                 const row = rows[i] || [];
                 const fornecedor = colRazao >= 0 ? String(row[colRazao] ?? '').trim() : '';
                 const data = colMvto >= 0 ? dateToISO(row[colMvto]) : '';
-                if (data) sheetDates.add(data);
                 [colDcto, colProd].forEach(c => {
                     const n = normalizeNF(row[c]);
                     if (!n) return;
@@ -1418,8 +1415,7 @@ async function handleAcatamentoFile(e) {
                 .map(num => ({ numero_nf: num, fornecedor: (sheetInfo.get(num) || {}).fornecedor || '', data: (sheetInfo.get(num) || {}).data || '' }));
             const systemMissing = notas.filter(n =>
                 n.status === 'Não Acatada' &&
-                !sheetSet.has(normalizeNF(n.numero_nf)) &&
-                (!sheetDates.size || sheetDates.has(n.data))
+                !sheetSet.has(normalizeNF(n.numero_nf))
             ).sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : 0));
             acatamentoState = { fileName: file.name, sheetNumbers, totalNotas: notas.length, toUpdate, already, devolvidas, sheetMissing, systemMissing, acatadasAgora: 0, acatadasList: [], falhas: [] };
             renderAcatamentoPreview(acatamentoState);
