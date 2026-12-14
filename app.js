@@ -1262,39 +1262,64 @@ function acatamentoListHTML(title, items, emptyText) {
         (extra > 0 ? '<p class="text-muted">+ ' + extra + ' outras</p>' : '') + '</div>';
 }
 
+function formatAcatamentoItem(n) {
+    return 'NF ' + formatNFNumber(n.numero_nf) +
+        (n.fornecedor ? ' - ' + n.fornecedor : '') +
+        (n.data ? ' - ' + formatDate(n.data) : '');
+}
+
+// Cards clicáveis: clicar traz a relação das notas daquela categoria,
+// com data, número e fornecedor.
+function renderAcatamentoCards(body, introHTML, categories) {
+    body.innerHTML = introHTML +
+        '<div class="acatamento-counts">' +
+        categories.map(c =>
+            '<button type="button" class="acatamento-count acatamento-card" data-key="' + c.key + '">' +
+            '<b>' + c.items.length + '</b><span>' + esc(c.label) + '</span></button>'
+        ).join('') +
+        '</div><div id="acatamentoDetail"></div>';
+    const detail = body.querySelector('#acatamentoDetail');
+    const cards = [...body.querySelectorAll('.acatamento-card')];
+    const select = key => {
+        const cat = categories.find(c => c.key === key) || categories[0];
+        cards.forEach(card => card.classList.toggle('active', card.dataset.key === cat.key));
+        detail.innerHTML = acatamentoListHTML(cat.title, cat.items.map(formatAcatamentoItem), 'Nenhuma');
+    };
+    cards.forEach(card => card.addEventListener('click', () => select(card.dataset.key)));
+    const initial = categories.find(c => c.key === 'sheetMissing' && c.items.length) ||
+        categories.find(c => c.key === 'systemMissing' && c.items.length) ||
+        categories[0];
+    select(initial.key);
+}
+
 function renderAcatamentoPreview(s) {
     const body = document.getElementById('acatamentoBody');
     const confirmBtn = document.getElementById('acatamentoConfirmBtn');
     confirmBtn.textContent = s.toUpdate.length ? 'Marcar ' + s.toUpdate.length + (s.toUpdate.length === 1 ? ' nota como Acatada' : ' notas como Acatada') : 'Nada para marcar';
     confirmBtn.disabled = !s.toUpdate.length;
-    body.innerHTML =
-        '<p class="acatamento-intro">Planilha <strong>' + esc(s.fileName) + '</strong> - ' + s.sheetNumbers.length + ' números na planilha, ' + s.totalNotas + ' notas Não Acatada consultadas.</p>' +
-        '<div class="acatamento-counts">' +
-        '<div class="acatamento-count"><b>' + s.toUpdate.length + '</b><span>Serão acatadas</span></div>' +
-        '<div class="acatamento-count"><b>' + s.already.length + '</b><span>Já acatadas</span></div>' +
-        '<div class="acatamento-count"><b>' + s.sheetMissing.length + '</b><span>Só no Flex</span></div>' +
-        '<div class="acatamento-count"><b>' + s.systemMissing.length + '</b><span>Não Acatadas</span></div>' +
-        '</div>' +
-        acatamentoListHTML('No Flex e sem nota no nosso controle', s.sheetMissing.map(n => 'NF ' + formatNFNumber(n)), 'Nenhuma') +
-        acatamentoListHTML('Foram recebidas, mas não foram acatadas', s.systemMissing.map(n => 'NF ' + formatNFNumber(n.numero_nf) + ' - ' + n.fornecedor + ' - ' + formatDate(n.data)), 'Nenhuma');
+    renderAcatamentoCards(body,
+        '<p class="acatamento-intro">Planilha <strong>' + esc(s.fileName) + '</strong> - ' + s.sheetNumbers.length + ' números na planilha, ' + s.totalNotas + ' notas Não Acatada consultadas.</p>',
+        [
+            { key: 'toUpdate', label: 'Serão acatadas', title: 'Serão acatadas', items: s.toUpdate },
+            { key: 'already', label: 'Já acatadas', title: 'Já acatadas', items: s.already },
+            { key: 'sheetMissing', label: 'Só no Flex', title: 'No Flex e sem nota no nosso controle', items: s.sheetMissing },
+            { key: 'systemMissing', label: 'Não Acatadas', title: 'Foram recebidas, mas não foram acatadas', items: s.systemMissing }
+        ]);
     setAcatamentoMode('preview');
     openAcatamentoModal();
 }
 
 function renderAcatamentoResult(s) {
     const body = document.getElementById('acatamentoBody');
-    body.innerHTML =
-        '<p class="acatamento-intro"><strong>' + s.acatadasAgora + '</strong> ' + (s.acatadasAgora === 1 ? 'nota marcada' : 'notas marcadas') + ' como Acatada.</p>' +
-        '<div class="acatamento-counts">' +
-        '<div class="acatamento-count"><b>' + s.acatadasAgora + '</b><span>Acatadas agora</span></div>' +
-        '<div class="acatamento-count"><b>' + s.already.length + '</b><span>Já acatadas</span></div>' +
-        '<div class="acatamento-count"><b>' + s.sheetMissing.length + '</b><span>Só no Flex</span></div>' +
-        '<div class="acatamento-count"><b>' + s.systemMissing.length + '</b><span>Não Acatadas</span></div>' +
-        '<div class="acatamento-count"><b>' + s.falhas.length + '</b><span>Não atualizadas</span></div>' +
-        '</div>' +
-        acatamentoListHTML('No Flex e sem nota no nosso controle', s.sheetMissing.map(n => 'NF ' + formatNFNumber(n)), 'Nenhuma') +
-        acatamentoListHTML('Foram recebidas, mas não foram acatadas', s.systemMissing.map(n => 'NF ' + formatNFNumber(n.numero_nf) + ' - ' + n.fornecedor + ' - ' + formatDate(n.data)), 'Nenhuma') +
-        (s.falhas.length ? acatamentoListHTML('Não foi possível atualizar', s.falhas.map(n => 'NF ' + formatNFNumber(n)), 'Nenhuma.') : '');
+    renderAcatamentoCards(body,
+        '<p class="acatamento-intro"><strong>' + s.acatadasAgora + '</strong> ' + (s.acatadasAgora === 1 ? 'nota marcada' : 'notas marcadas') + ' como Acatada.</p>',
+        [
+            { key: 'acatadasAgora', label: 'Acatadas agora', title: 'Acatadas agora', items: s.acatadasList || [] },
+            { key: 'already', label: 'Já acatadas', title: 'Já acatadas', items: s.already },
+            { key: 'sheetMissing', label: 'Só no Flex', title: 'No Flex e sem nota no nosso controle', items: s.sheetMissing },
+            { key: 'systemMissing', label: 'Não Acatadas', title: 'Foram recebidas, mas não foram acatadas', items: s.systemMissing },
+            { key: 'falhas', label: 'Não atualizadas', title: 'Não foi possível atualizar', items: s.falhas }
+        ]);
     setAcatamentoMode('result');
     openAcatamentoModal();
 }
@@ -1307,10 +1332,10 @@ function buildAcatamentoResumo(s) {
         '',
         'Acatadas agora: ' + s.acatadasAgora,
         'Já acatadas: ' + s.already.length,
-        'No Flex e sem nota no nosso controle (' + s.sheetMissing.length + '): ' + (s.sheetMissing.length ? s.sheetMissing.map(n => 'NF ' + formatNFNumber(n)).join(', ') : 'nenhuma'),
-        'Foram recebidas, mas não foram acatadas (' + s.systemMissing.length + '): ' + (s.systemMissing.length ? s.systemMissing.map(n => 'NF ' + formatNFNumber(n.numero_nf) + ' - ' + n.fornecedor).join(', ') : 'nenhuma')
+        'No Flex e sem nota no nosso controle (' + s.sheetMissing.length + '): ' + (s.sheetMissing.length ? s.sheetMissing.map(formatAcatamentoItem).join(', ') : 'nenhuma'),
+        'Foram recebidas, mas não foram acatadas (' + s.systemMissing.length + '): ' + (s.systemMissing.length ? s.systemMissing.map(formatAcatamentoItem).join(', ') : 'nenhuma')
     ];
-    if (s.falhas.length) linhas.push('Não atualizadas (' + s.falhas.length + '): ' + s.falhas.map(n => 'NF ' + formatNFNumber(n)).join(', '));
+    if (s.falhas.length) linhas.push('Não atualizadas (' + s.falhas.length + '): ' + s.falhas.map(formatAcatamentoItem).join(', '));
     return linhas.join('\n');
 }
 
@@ -1328,12 +1353,17 @@ async function handleAcatamentoFile(e) {
             const ws = wb.Sheets[wb.SheetNames[0]];
             if (!ws) throw new Error('Planilha vazia');
             const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: null, raw: true });
-            let headerIdx = -1, colDcto = -1, colProd = -1, colMvto = -1;
+            let headerIdx = -1, colDcto = -1, colProd = -1, colMvto = -1, colRazao = -1;
             for (let i = 0; i < rows.length; i++) {
                 const norm = (rows[i] || []).map(normalizeHeader);
                 const d = norm.indexOf('numero dcto');
                 const p = norm.indexOf('nf produtor');
-                if (d >= 0 && p >= 0) { headerIdx = i; colDcto = d; colProd = p; colMvto = norm.indexOf('mvto'); break; }
+                if (d >= 0 && p >= 0) {
+                    headerIdx = i; colDcto = d; colProd = p; colMvto = norm.indexOf('mvto');
+                    colRazao = ['razao social', 'fornecedor', 'nome do fornecedor', 'nome fornecedor', 'emitente']
+                        .map(h => norm.indexOf(h)).find(c => c >= 0) ?? -1;
+                    break;
+                }
             }
             if (headerIdx < 0) {
                 showAlertModal('Não encontrei as colunas Número Dcto e NF Produtor na planilha.', 'Planilha inválida', 'error');
@@ -1341,10 +1371,21 @@ async function handleAcatamentoFile(e) {
             }
             const sheetSet = new Set();
             const sheetDates = new Set();
+            const sheetInfo = new Map();
             for (let i = headerIdx + 1; i < rows.length; i++) {
                 const row = rows[i] || [];
-                [colDcto, colProd].forEach(c => { const n = normalizeNF(row[c]); if (n) sheetSet.add(n); });
-                if (colMvto >= 0) { const d = dateToISO(row[colMvto]); if (d) sheetDates.add(d); }
+                const fornecedor = colRazao >= 0 ? String(row[colRazao] ?? '').trim() : '';
+                const data = colMvto >= 0 ? dateToISO(row[colMvto]) : '';
+                if (data) sheetDates.add(data);
+                [colDcto, colProd].forEach(c => {
+                    const n = normalizeNF(row[c]);
+                    if (!n) return;
+                    sheetSet.add(n);
+                    const info = sheetInfo.get(n) || { fornecedor: '', data: '' };
+                    if (fornecedor && !info.fornecedor) info.fornecedor = fornecedor;
+                    if (data && !info.data) info.data = data;
+                    sheetInfo.set(n, info);
+                });
             }
             const sheetNumbers = [...sheetSet].sort((a, b) => Number(a) - Number(b));
             if (!sheetNumbers.length) {
@@ -1372,13 +1413,15 @@ async function handleAcatamentoFile(e) {
                     else if (n.status === 'Devolvida') devolvidas.push(n);
                 });
             });
-            const sheetMissing = sheetNumbers.filter(num => !byNumber.has(num));
+            const sheetMissing = sheetNumbers
+                .filter(num => !byNumber.has(num))
+                .map(num => ({ numero_nf: num, fornecedor: (sheetInfo.get(num) || {}).fornecedor || '', data: (sheetInfo.get(num) || {}).data || '' }));
             const systemMissing = notas.filter(n =>
                 n.status === 'Não Acatada' &&
                 !sheetSet.has(normalizeNF(n.numero_nf)) &&
                 (!sheetDates.size || sheetDates.has(n.data))
             ).sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : 0));
-            acatamentoState = { fileName: file.name, sheetNumbers, totalNotas: notas.length, toUpdate, already, devolvidas, sheetMissing, systemMissing, acatadasAgora: 0, falhas: [] };
+            acatamentoState = { fileName: file.name, sheetNumbers, totalNotas: notas.length, toUpdate, already, devolvidas, sheetMissing, systemMissing, acatadasAgora: 0, acatadasList: [], falhas: [] };
             renderAcatamentoPreview(acatamentoState);
         } catch (err) {
             console.error('Erro na conferência de acatamento:', err);
@@ -1393,12 +1436,14 @@ async function confirmAcatamento(btn) {
     await withBtnLoading(btn, 'Marcando...', async () => {
         let ok = 0;
         const falhas = [];
+        const acatadasList = [];
         for (const nota of s.toUpdate) {
             const { error } = await supabaseClient.from('notas_fiscais').update({ status: 'Acatada' }).eq('id', nota.id);
-            if (error) { console.error('Erro ao acatar NF', nota.numero_nf, error); falhas.push(normalizeNF(nota.numero_nf)); }
-            else ok++;
+            if (error) { console.error('Erro ao acatar NF', nota.numero_nf, error); falhas.push(nota); }
+            else { ok++; acatadasList.push(nota); }
         }
         s.acatadasAgora = ok;
+        s.acatadasList = acatadasList;
         s.falhas = falhas;
         acatamentoResumoTexto = buildAcatamentoResumo(s);
         closeAcatamentoModal();

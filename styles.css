@@ -236,3 +236,6 @@ html{background:var(--bg)}
 .acatamento-section h4{font-size:13px;margin-bottom:6px}
 .acatamento-lista{max-height:120px;overflow-y:auto;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13px;display:grid;gap:2px}
 @media(max-width:768px){.acatamento-counts{grid-template-columns:1fr 1fr}}
+.acatamento-card{cursor:pointer;font:inherit;color:inherit;width:100%}
+.acatamento-card:hover{border-color:var(--acc)}
+.acatamento-card.active{border-color:var(--acc);box-shadow:0 0 0 3px rgb(var(--acc-rgb)/.25)}
