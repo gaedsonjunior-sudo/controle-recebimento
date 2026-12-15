@@ -1142,7 +1142,9 @@ ${listaNao}`;
 
 // ========================================
 // CONFERÊNCIA DE ACATAMENTO POR PLANILHA
-// Regra: procura o número da NF nas colunas "Número Dcto" e "NF Produtor".
+// Regra: se a linha tem número diferente de 0 em "NF Produtor", vale só
+// ele e o "Número Dcto" da mesma linha é desconsiderado. Sem número em
+// "NF Produtor" (0 ou vazio), vale o "Número Dcto".
 // Consulta só as notas "Não Acatada" do sistema, de qualquer data (uma
 // nota do dia 08 pode ser acatada na conferência do dia 10). Só nota
 // "Não Acatada" vira "Acatada". "Devolvida" não muda e nota que não está
@@ -1374,15 +1376,14 @@ async function handleAcatamentoFile(e) {
                 const row = rows[i] || [];
                 const fornecedor = colRazao >= 0 ? String(row[colRazao] ?? '').trim() : '';
                 const data = colMvto >= 0 ? dateToISO(row[colMvto]) : '';
-                [colDcto, colProd].forEach(c => {
-                    const n = normalizeNF(row[c]);
-                    if (!n) return;
-                    sheetSet.add(n);
-                    const info = sheetInfo.get(n) || { fornecedor: '', data: '' };
-                    if (fornecedor && !info.fornecedor) info.fornecedor = fornecedor;
-                    if (data && !info.data) info.data = data;
-                    sheetInfo.set(n, info);
-                });
+                // NF Produtor diferente de 0 manda: desconsidera o Número Dcto.
+                const n = normalizeNF(row[colProd]) || normalizeNF(row[colDcto]);
+                if (!n) continue;
+                sheetSet.add(n);
+                const info = sheetInfo.get(n) || { fornecedor: '', data: '' };
+                if (fornecedor && !info.fornecedor) info.fornecedor = fornecedor;
+                if (data && !info.data) info.data = data;
+                sheetInfo.set(n, info);
             }
             const sheetNumbers = [...sheetSet].sort((a, b) => Number(a) - Number(b));
             if (!sheetNumbers.length) {
