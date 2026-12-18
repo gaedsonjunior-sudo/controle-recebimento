@@ -493,7 +493,7 @@ function setView(view, reload = true) {
         btn.setAttribute('aria-selected', active ? 'true' : 'false');
     });
     document.getElementById('pageTitle').textContent = isCD ? 'Entregas do CD' : 'Entregas de Fornecedores';
-    newNFBtn.querySelector('.btn-text').textContent = isCD ? 'Nova Entrega CD' : 'Nova Nota Fiscal';
+    newNFBtn.querySelector('.btn-text').textContent = isCD ? 'Carregamento' : 'NF';
     // Conferência por planilha é só de fornecedores; CD é manual
     const acatamentoBtn = document.getElementById('acatamentoBtn');
     if (acatamentoBtn) acatamentoBtn.style.display = (!isCD && isAdmin) ? '' : 'none';
