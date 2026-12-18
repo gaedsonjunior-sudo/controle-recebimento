@@ -95,6 +95,9 @@ let notasFiscais = [];
 let filteredNotas = []; // Notas após aplicação de filtros
 let editingNFId = null;
 let deleteNFId = null;
+let currentView = 'fornecedores'; // 'fornecedores' | 'cd'
+let editingCDId = null;
+let deleteView = 'fornecedores';
 
 // Controle de paginação
 let currentPage = 1;
@@ -203,14 +206,30 @@ function setupEventListeners() {
     // Logout
     logoutBtn.addEventListener('click', handleLogout);
 
-    // Nova NF (desktop)
-    newNFBtn.addEventListener('click', openNewNFModal);
+    // Nova nota/entrega (desktop): abre o formulário da visão atual
+    newNFBtn.addEventListener('click', () => currentView === 'cd' ? openNewCDModal() : openNewNFModal());
 
-    // Nova NF (mobile FAB)
+    // Seletor em pílula Fornecedores / CD (desktop e mobile)
+    document.querySelectorAll('.view-switch-btn').forEach(btn => {
+        btn.addEventListener('click', () => setView(btn.dataset.view));
+    });
+
+    // FAB (mobile): abre as opções Fornecedor / CD com fundo desfocado
     const fabMobile = document.getElementById('fabMobile');
     if (fabMobile) {
-        fabMobile.addEventListener('click', openNewNFModal);
+        fabMobile.addEventListener('click', toggleFabOptions);
     }
+    document.getElementById('fabBackdrop').addEventListener('click', closeFabOptions);
+    document.getElementById('fabOptionFornecedor').addEventListener('click', () => { closeFabOptions(); if (currentView !== 'fornecedores') setView('fornecedores', false); openNewNFModal(); });
+    document.getElementById('fabOptionCD').addEventListener('click', () => { closeFabOptions(); if (currentView !== 'cd') setView('cd', false); openNewCDModal(); });
+
+    // Modal CD
+    document.getElementById('closeCDModal').addEventListener('click', closeCDModal);
+    document.getElementById('cancelCDBtn').addEventListener('click', closeCDModal);
+    document.getElementById('cdForm').addEventListener('submit', handleCDSubmit);
+    document.getElementById('cdValor').addEventListener('input', formatCurrency);
+    const cdModalEl = document.getElementById('cdModal');
+    cdModalEl.addEventListener('click', (e) => { if (e.target === cdModalEl) closeCDModal(); });
 
     // Toggle Filtros
     toggleFiltersBtn.addEventListener('click', toggleFilters);
@@ -298,6 +317,15 @@ function setupEventListeners() {
             closeAcatamentoModal();
             return;
         }
+        const cdModalEsc = document.getElementById('cdModal');
+        if (cdModalEsc && cdModalEsc.classList.contains('active')) {
+            closeCDModal();
+            return;
+        }
+        if (document.getElementById('fabOptions').classList.contains('show')) {
+            closeFabOptions();
+            return;
+        }
         if (confirmModal.classList.contains('active')) {
             closeConfirmModal();
             return;
@@ -329,11 +357,9 @@ function toggleFilters() {
 
 // Setup listeners de ordenação
 function setupSortListeners() {
-    document.querySelectorAll('.sortable').forEach(header => {
-        header.addEventListener('click', () => {
-            const column = header.dataset.column;
-            handleSort(column);
-        });
+    document.getElementById('notasTableHead').addEventListener('click', (e) => {
+        const header = e.target.closest('.sortable');
+        if (header) handleSort(header.dataset.column);
     });
 }
 
@@ -430,26 +456,127 @@ function showMainScreen() {
 }
 
 // ========================================
+// VISÕES: FORNECEDORES / CD
+// ========================================
+const VIEW_COLUMNS = {
+    fornecedores: [
+        { col: 'data', label: 'Data' }, { col: 'fornecedor', label: 'Fornecedor' },
+        { col: 'numero_nf', label: 'NF' }, { col: 'valor', label: 'Valor' },
+        { col: 'hora_chegada', label: 'Chegada' }, { col: null, label: 'Temp.' },
+        { col: 'hora_saida', label: 'Saída' }, { col: 'observacao', label: 'Observação' },
+        { col: 'status', label: 'Status' }, { col: null, label: 'Ações', cls: 'actions-column' }
+    ],
+    cd: [
+        { col: 'data', label: 'Data' }, { col: 'categoria', label: 'Categoria' },
+        { col: 'carregamento', label: 'Carregamento' }, { col: 'temperatura', label: 'Temp.' },
+        { col: 'valor', label: 'Valor' }, { col: 'status', label: 'Status' },
+        { col: null, label: 'Ações', cls: 'actions-column' }
+    ]
+};
+
+function renderTableHead() {
+    document.getElementById('notasTableHead').innerHTML = '<tr>' + VIEW_COLUMNS[currentView].map(c => {
+        if (!c.col) return `<th class="${c.cls || ''}"><div class="th-content">${c.label}</div></th>`;
+        const active = currentSortColumn === c.col;
+        const icon = active ? (currentSortDirection === 'asc' ? '↑' : '↓') : '⇅';
+        return `<th class="sortable${active ? ' active' : ''}" data-column="${c.col}"><div class="th-content">${c.label} <span class="sort-icon">${icon}</span></div></th>`;
+    }).join('') + '</tr>';
+}
+
+function setView(view, reload = true) {
+    if (view !== 'fornecedores' && view !== 'cd') return;
+    currentView = view;
+    const isCD = view === 'cd';
+    document.querySelectorAll('.view-switch-btn').forEach(btn => {
+        const active = btn.dataset.view === view;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    document.getElementById('pageTitle').textContent = isCD ? 'Entregas do CD' : 'Notas Fiscais';
+    newNFBtn.querySelector('.btn-text').textContent = isCD ? 'Nova Entrega CD' : 'Nova Nota Fiscal';
+    // Conferência por planilha é só de fornecedores; CD é manual
+    const acatamentoBtn = document.getElementById('acatamentoBtn');
+    if (acatamentoBtn) acatamentoBtn.style.display = (!isCD && isAdmin) ? '' : 'none';
+    // Filtros acompanham a visão
+    document.getElementById('filterFornecedorLabel').textContent = isCD ? 'Categoria' : 'Fornecedor';
+    document.getElementById('filterFornecedor').placeholder = isCD ? 'Buscar categoria...' : 'Buscar fornecedor...';
+    document.getElementById('filterNFLabel').textContent = isCD ? 'Carregamento' : 'Número da NF';
+    document.getElementById('filterNF').placeholder = isCD ? 'Buscar carregamento...' : 'Buscar nº...';
+    const statusSel = document.getElementById('filterStatus');
+    const devolvidaOpt = statusSel.querySelector('option[value="Devolvida"]');
+    if (devolvidaOpt) devolvidaOpt.style.display = isCD ? 'none' : '';
+    if (isCD && statusSel.value === 'Devolvida') statusSel.value = '';
+    document.getElementById('emptyTitle').textContent = isCD ? 'Nenhuma entrega do CD cadastrada' : 'Nenhuma nota fiscal cadastrada';
+    document.getElementById('emptyText').textContent = isCD ? 'Comece criando a primeira entrega do CD' : 'Comece criando sua primeira nota fiscal';
+    document.getElementById('emptyBtnText').textContent = isCD ? 'Cadastrar primeira entrega' : 'Cadastrar primeira nota';
+    document.getElementById('emptyTitleMobile').textContent = isCD ? 'Nenhuma entrega do CD' : 'Nenhuma nota fiscal';
+    // Ordenação volta ao padrão se a coluna não existe nesta visão
+    if (!VIEW_COLUMNS[view].some(c => c.col === currentSortColumn)) {
+        currentSortColumn = 'data';
+        currentSortDirection = 'desc';
+    }
+    renderTableHead();
+    currentPage = 1;
+    if (reload) loadNotasFiscais();
+}
+
+function toggleFabOptions() {
+    const open = document.getElementById('fabOptions').classList.contains('show');
+    if (open) closeFabOptions();
+    else {
+        document.getElementById('fabOptions').classList.add('show');
+        document.getElementById('fabOptions').setAttribute('aria-hidden', 'false');
+        document.getElementById('fabBackdrop').classList.add('show');
+        const fab = document.getElementById('fabMobile');
+        fab.classList.add('open');
+        fab.setAttribute('aria-expanded', 'true');
+    }
+}
+function closeFabOptions() {
+    document.getElementById('fabOptions').classList.remove('show');
+    document.getElementById('fabOptions').setAttribute('aria-hidden', 'true');
+    document.getElementById('fabBackdrop').classList.remove('show');
+    const fab = document.getElementById('fabMobile');
+    fab.classList.remove('open');
+    fab.setAttribute('aria-expanded', 'false');
+}
+
+// ========================================
 // CARREGAMENTO PAGINADO NO SERVIDOR
 // Antes: baixava TODAS as notas (select *) em lotes sequenciais de 1000 a cada abertura,
 // login, salvar e excluir. Agora: só a página atual (25), com filtro e ordenação no banco.
 // ========================================
 const NOTA_COLUMNS = 'id,data,fornecedor,numero_nf,valor,hora_chegada,temperatura,hora_saida,observacao,status';
+const CD_COLUMNS = 'id,data,categoria,carregamento,temperatura,valor,status';
 let totalCount = 0;
 let reqSeq = 0;
 let nfExact = false; // fallback se numero_nf for numérico no banco
 
 function buildNotasQuery() {
-    const fornecedor = document.getElementById('filterFornecedor').value.trim();
-    const nf = document.getElementById('filterNF').value.replace(/\D/g, '');
+    const busca1 = document.getElementById('filterFornecedor').value.trim();
+    const busca2Raw = document.getElementById('filterNF').value.trim();
     const status = document.getElementById('filterStatus').value;
+    const like = v => `%${v.replace(/[%_\\]/g, '\\$&')}%`;
 
-    let q = supabaseClient.from('notas_fiscais').select(NOTA_COLUMNS, { count: 'exact' });
-    if (fornecedor) q = q.ilike('fornecedor', `%${fornecedor.replace(/[%_\\]/g, '\\$&')}%`);
-    if (nf) q = nfExact ? q.eq('numero_nf', nf) : q.ilike('numero_nf', `%${nf}%`);
+    let q;
+    if (currentView === 'cd') {
+        q = supabaseClient.from('entregas_cd').select(CD_COLUMNS, { count: 'exact' });
+        if (busca1) q = q.ilike('categoria', like(busca1));
+        if (busca2Raw) q = q.ilike('carregamento', like(busca2Raw));
+    } else {
+        const nf = busca2Raw.replace(/\D/g, '');
+        q = supabaseClient.from('notas_fiscais').select(NOTA_COLUMNS, { count: 'exact' });
+        if (busca1) q = q.ilike('fornecedor', like(busca1));
+        if (nf) q = nfExact ? q.eq('numero_nf', nf) : q.ilike('numero_nf', `%${nf}%`);
+    }
     if (status) q = q.eq('status', status);
     if (rangeStart && rangeEnd) q = q.gte('data', rangeStart).lte('data', rangeEnd);
     return q.order(currentSortColumn, { ascending: currentSortDirection === 'asc', nullsFirst: false }).order('id');
+}
+
+function isMissingCDTable(error) {
+    return error && (error.code === '42P01' || error.code === 'PGRST205' ||
+        /entregas_cd/.test(error.message || ''));
 }
 
 async function loadNotasFiscais(btn, label) {
@@ -476,7 +603,14 @@ async function loadNotasFiscaisInterno() {
     } catch (error) {
         if (seq !== reqSeq) return;
         console.error('Erro ao carregar notas:', error);
-        showSnackbar('Erro ao carregar notas fiscais.', 'Tentar novamente', () => loadNotasFiscais());
+        if (currentView === 'cd' && isMissingCDTable(error)) {
+            notasFiscais = [];
+            totalCount = 0;
+            renderNotasFiscais([]);
+            showAlertModal('A tabela do CD ainda não foi criada no Supabase. Rode o arquivo entregas-cd.sql no SQL Editor uma vez e recarregue a página.', 'Falta um passo', 'error');
+        } else {
+            showSnackbar(currentView === 'cd' ? 'Erro ao carregar entregas do CD.' : 'Erro ao carregar notas fiscais.', 'Tentar novamente', () => loadNotasFiscais());
+        }
     } finally {
         if (seq === reqSeq) document.body.classList.remove('is-loading');
     }
@@ -487,6 +621,42 @@ function esc(v) {
 }
 function debounce(fn, ms = 300) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
 
+// Checkbox de acatada: só o admin marca/desmarca, direto na lista
+function acatadaCheckboxHTML(item, withLabel) {
+    if (!isAdmin) return '';
+    const checked = item.status === 'Acatada' ? 'checked' : '';
+    const disabled = item.status === 'Devolvida' ? 'disabled title="Nota devolvida - altere pelo Editar"' : 'title="Marcar como acatada"';
+    return `<label class="check-acatada"><input type="checkbox" ${checked} ${disabled} onchange="toggleAcatada('${item.id}', this)">${withLabel ? '<span>Acatada</span>' : ''}</label>`;
+}
+
+async function toggleAcatada(id, checkbox) {
+    if (!isAdmin) return;
+    const item = notasFiscais.find(n => n.id === id);
+    if (!item) return;
+    const novoStatus = checkbox.checked ? 'Acatada' : 'Não Acatada';
+    const label = checkbox.closest('.check-acatada');
+    checkbox.disabled = true;
+    if (label) label.classList.add('is-saving');
+    const tabela = currentView === 'cd' ? 'entregas_cd' : 'notas_fiscais';
+    const { error } = await supabaseClient.from(tabela).update({ status: novoStatus }).eq('id', id);
+    if (error) {
+        console.error('Erro ao alterar status:', error);
+        checkbox.checked = item.status === 'Acatada';
+        checkbox.disabled = false;
+        if (label) label.classList.remove('is-saving');
+        showSnackbar('Erro ao alterar o status.', 'Tentar novamente', () => { checkbox.checked = novoStatus === 'Acatada'; toggleAcatada(id, checkbox); });
+        return;
+    }
+    item.status = novoStatus;
+    showToast(novoStatus === 'Acatada' ? 'Marcada como Acatada.' : 'Marcada como Não Acatada.');
+    // Com filtro de status ativo, recarrega para a lista refletir; senão atualiza no lugar
+    if (document.getElementById('filterStatus').value) {
+        await loadNotasFiscais();
+    } else {
+        renderNotasFiscais(notasFiscais);
+    }
+}
+
 // Renderizar notas fiscais (desktop e mobile)
 function renderNotasFiscais(notas) {
     // Atualizar filteredNotas globalmente para que a paginação saiba o que exibir
@@ -494,11 +664,12 @@ function renderNotasFiscais(notas) {
     
     const total = totalCount;
     const totalFmt = total.toLocaleString('pt-BR');
-    totalNotas.textContent = `${totalFmt} ${total === 1 ? 'nota' : 'notas'}`;
+    const rotuloTotal = currentView === 'cd' ? (total === 1 ? 'entrega' : 'entregas') : (total === 1 ? 'nota' : 'notas');
+    totalNotas.textContent = `${totalFmt} ${rotuloTotal}`;
 
     const totalNotasMobile = document.getElementById('totalNotasMobile');
     if (totalNotasMobile) {
-        totalNotasMobile.textContent = `${totalFmt} ${total === 1 ? 'nota' : 'notas'}`;
+        totalNotasMobile.textContent = `${totalFmt} ${rotuloTotal}`;
     }
 
     // Paginação Desktop
@@ -523,6 +694,30 @@ function renderNotasFiscais(notas) {
         notasTableBody.innerHTML = paginatedNotas.map(nota => {
             const statusClass = nota.status.toLowerCase().replace(/\s/g, '-').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
+            if (currentView === 'cd') {
+                return `
+                <tr data-id="${nota.id}">
+                    <td>${formatDate(nota.data)}</td>
+                    <td>${esc(nota.categoria)}</td>
+                    <td>${esc(nota.carregamento)}</td>
+                    <td>${esc(nota.temperatura) || '-'}</td>
+                    <td>${formatCurrencyDisplay(nota.valor)}</td>
+                    <td><div class="status-cell">${acatadaCheckboxHTML(nota, false)}<span class="status-badge ${statusClass}">${esc(nota.status)}</span></div></td>
+                    <td class="actions-column">
+                        <div class="action-buttons">
+                            <button class="btn-action edit" onclick="editEntregaCD('${nota.id}')" title="Editar">
+                                <i class="fas fa-edit"></i>
+                            </button>
+                            ${isAdmin ? `
+                                <button class="btn-action delete" onclick="confirmDelete('${nota.id}')" title="Excluir">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            ` : ''}
+                        </div>
+                    </td>
+                </tr>`;
+            }
+
             return `
                 <tr data-id="${nota.id}">
                     <td>${formatDate(nota.data)}</td>
@@ -533,7 +728,7 @@ function renderNotasFiscais(notas) {
                     <td>${esc(nota.temperatura)|| '-'}</td>
                     <td>${esc(nota.hora_saida)|| '-'}</td>
                     <td title="${esc(nota.observacao || '')}">${esc(nota.observacao)|| '-'}</td>
-                    <td><span class="status-badge ${statusClass}">${esc(nota.status)}</span></td>
+                    <td><div class="status-cell">${acatadaCheckboxHTML(nota, false)}<span class="status-badge ${statusClass}">${esc(nota.status)}</span></div></td>
                     <td class="actions-column">
                         <div class="action-buttons">
                             <button class="btn-action edit" onclick="editNotaFiscal('${nota.id}')" title="Editar">
@@ -563,6 +758,48 @@ function renderNotasFiscais(notas) {
             emptyStateMobile.classList.remove('active');
             notasCards.innerHTML = notas.map(nota => {
                 const statusClass = nota.status.toLowerCase().replace(/\s/g, '-').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+                if (currentView === 'cd') {
+                    return `
+                    <div class="nota-card" data-id="${nota.id}">
+                        <div class="nota-card-header">
+                            <div class="nota-card-title">
+                                <div class="nota-card-fornecedor">${esc(nota.categoria)}</div>
+                                <div class="nota-card-numero">Carregamento ${esc(nota.carregamento)}</div>
+                            </div>
+                            <div class="nota-card-status">
+                                <span class="status-badge ${statusClass}">${esc(nota.status)}</span>
+                            </div>
+                        </div>
+                        <div class="nota-card-body">
+                            <div class="nota-card-field">
+                                <div class="nota-card-label">Data</div>
+                                <div class="nota-card-value">${formatDate(nota.data)}</div>
+                            </div>
+                            <div class="nota-card-field">
+                                <div class="nota-card-label">Valor</div>
+                                <div class="nota-card-value">${formatCurrencyDisplay(nota.valor)}</div>
+                            </div>
+                            ${nota.temperatura ? `
+                                <div class="nota-card-field">
+                                    <div class="nota-card-label">Temperatura</div>
+                                    <div class="nota-card-value">${esc(nota.temperatura)}</div>
+                                </div>
+                            ` : ''}
+                        </div>
+                        <div class="nota-card-actions">
+                            ${acatadaCheckboxHTML(nota, true)}
+                            <button class="btn btn-secondary btn-sm" onclick="editEntregaCD('${nota.id}')">
+                                <i class="fas fa-edit"></i> Editar
+                            </button>
+                            ${isAdmin ? `
+                                <button class="btn btn-danger btn-sm" onclick="confirmDelete('${nota.id}')">
+                                    <i class="fas fa-trash"></i> Excluir
+                                </button>
+                            ` : ''}
+                        </div>
+                    </div>`;
+                }
 
                 return `
                     <div class="nota-card" data-id="${nota.id}">
@@ -606,6 +843,7 @@ function renderNotasFiscais(notas) {
                             ` : ''}
                         </div>
                         <div class="nota-card-actions">
+                            ${acatadaCheckboxHTML(nota, true)}
                             <button class="btn btn-secondary btn-sm" onclick="editNotaFiscal('${nota.id}')">
                                 <i class="fas fa-edit"></i> Editar
                             </button>
@@ -678,20 +916,7 @@ function handleSort(column) {
         currentSortDirection = column === 'data' ? 'desc' : 'asc';
     }
 
-    document.querySelectorAll('.sortable').forEach(header => {
-        header.classList.remove('active');
-        const icon = header.querySelector('.sort-icon');
-        if (icon) icon.textContent = '⇅';
-    });
-
-    const activeHeader = document.querySelector(`[data-column="${column}"]`);
-    if (activeHeader) {
-        activeHeader.classList.add('active');
-        const icon = activeHeader.querySelector('.sort-icon');
-        if (icon) {
-            icon.textContent = currentSortDirection === 'asc' ? '↑' : '↓';
-        }
-    }
+    renderTableHead();
 
     applyFilters();
 }
@@ -782,17 +1007,105 @@ async function editNotaFiscal(id) {
     document.body.classList.add('modal-open');
 }
 
+// ===== Entregas do CD =====
+function openNewCDModal() {
+    editingCDId = null;
+    document.getElementById('cdModalTitle').textContent = 'Nova Entrega do CD';
+    document.getElementById('cdStatusGroup').style.display = 'none';
+    const form = document.getElementById('cdForm');
+    form.reset();
+    ['cdData', 'cdCategoria', 'cdCarregamento', 'cdValor'].forEach(fid => document.getElementById(fid).removeAttribute('readonly'));
+    document.getElementById('cdData').value = new Date().toLocaleDateString('en-CA');
+    document.getElementById('cdModal').classList.add('active');
+    document.body.classList.add('modal-open');
+}
+
+function editEntregaCD(id) {
+    editingCDId = id;
+    const item = notasFiscais.find(n => n.id === id);
+    if (!item) return;
+    document.getElementById('cdModalTitle').textContent = isAdmin ? 'Editar Entrega do CD' : 'Atualizar Entrega do CD';
+    document.getElementById('cdId').value = item.id;
+    document.getElementById('cdData').value = item.data;
+    document.getElementById('cdCategoria').value = item.categoria || '';
+    document.getElementById('cdCarregamento').value = item.carregamento || '';
+    document.getElementById('cdTemperatura').value = item.temperatura || '';
+    document.getElementById('cdValor').value = formatCurrencyDisplay(item.valor);
+    document.getElementById('cdStatus').value = item.status;
+    document.getElementById('cdStatusGroup').style.display = isAdmin ? 'flex' : 'none';
+    // Fiscal só atualiza a temperatura, como nas notas de fornecedores
+    ['cdData', 'cdCategoria', 'cdCarregamento', 'cdValor'].forEach(fid => {
+        const el = document.getElementById(fid);
+        if (!isAdmin) el.setAttribute('readonly', true);
+        else el.removeAttribute('readonly');
+    });
+    document.getElementById('cdModal').classList.add('active');
+    document.body.classList.add('modal-open');
+}
+
+function closeCDModal() {
+    document.getElementById('cdModal').classList.remove('active');
+    editingCDId = null;
+    document.getElementById('cdForm').reset();
+    if (!confirmModal.classList.contains('active') && !nfModal.classList.contains('active')) {
+        document.body.classList.remove('modal-open');
+    }
+}
+
+async function handleCDSubmit(e) {
+    e.preventDefault();
+    const submitBtn = e.target.querySelector('button[type="submit"]');
+    if (submitBtn.disabled) return;
+    const doneSave = setBtnLoading(submitBtn, editingCDId ? 'Atualizando...' : 'Salvando...');
+    const formData = {
+        data: document.getElementById('cdData').value,
+        categoria: document.getElementById('cdCategoria').value.trim(),
+        carregamento: document.getElementById('cdCarregamento').value.trim(),
+        temperatura: document.getElementById('cdTemperatura').value.trim() || null,
+        valor: parseCurrency(document.getElementById('cdValor').value),
+        fiscal_nome: currentUser.nome,
+        fiscal_id: currentUser.id != null ? String(currentUser.id) : null
+    };
+    try {
+        if (editingCDId) {
+            if (isAdmin) formData.status = document.getElementById('cdStatus').value;
+            const { error } = await supabaseClient.from('entregas_cd').update(formData).eq('id', editingCDId);
+            if (error) throw error;
+        } else {
+            formData.status = 'Não Acatada';
+            const { error } = await supabaseClient.from('entregas_cd').insert([formData]);
+            if (error) throw error;
+        }
+        closeCDModal();
+        doneSave();
+        showToast('Entrega do CD salva.');
+        await loadNotasFiscais();
+    } catch (error) {
+        doneSave();
+        console.error('Erro ao salvar entrega do CD:', error);
+        if (isMissingCDTable(error)) {
+            showAlertModal('A tabela do CD ainda não foi criada no Supabase. Rode o arquivo entregas-cd.sql no SQL Editor uma vez e tente de novo.', 'Falta um passo', 'error');
+        } else {
+            showToast('Erro ao salvar entrega do CD', 'error');
+        }
+    }
+}
+
 function closeNFModal() {
     nfModal.classList.remove('active');
     editingNFId = null;
     nfForm.reset();
-    if (!confirmModal.classList.contains('active')) {
+    if (!confirmModal.classList.contains('active') && !document.getElementById('cdModal').classList.contains('active')) {
         document.body.classList.remove('modal-open');
     }
 }
 
 function confirmDelete(id) {
     deleteNFId = id;
+    deleteView = currentView;
+    document.getElementById('confirmText').textContent = deleteView === 'cd'
+        ? 'Tem certeza que deseja excluir esta entrega do CD?'
+        : 'Tem certeza que deseja excluir esta nota fiscal?';
     confirmModal.classList.add('active');
     document.body.classList.add('modal-open');
 }
@@ -873,7 +1186,7 @@ async function deleteNotaFiscal() {
     const doneDelete = setBtnLoading(deleteBtn, 'Excluindo...');
     try {
         const { error } = await supabaseClient
-            .from('notas_fiscais')
+            .from(deleteView === 'cd' ? 'entregas_cd' : 'notas_fiscais')
             .delete()
             .eq('id', deleteNFId);
 
@@ -882,7 +1195,7 @@ async function deleteNotaFiscal() {
         console.log('✅ Nota fiscal excluída');
         closeConfirmModal();
         doneDelete();
-        showToast('Nota fiscal excluída.');
+        showToast(deleteView === 'cd' ? 'Entrega do CD excluída.' : 'Nota fiscal excluída.');
         await loadNotasFiscais();
 
     } catch (error) {
@@ -932,10 +1245,51 @@ async function exportReport() {
     if (exportReportBtn.disabled) return;
     await withBtnLoading(exportReportBtn, 'Gerando...', exportReportInterno);
 }
+// CD não acatado entra no relatório junto: respeita o período do filtro
+// (sem período, traz todos os pendentes). Se a tabela ainda não existir,
+// o relatório de fornecedores sai mesmo assim.
+async function fetchCDNaoAcatadas(aplicarFiltrosCD) {
+    try {
+        const all = [];
+        const PAGE = 1000;
+        for (let from = 0; ; from += PAGE) {
+            let q = supabaseClient.from('entregas_cd')
+                .select('id,data,categoria,carregamento,temperatura,valor,status')
+                .eq('status', 'Não Acatada')
+                .order('data', { ascending: true }).order('id')
+                .range(from, from + PAGE - 1);
+            if (rangeStart && rangeEnd) q = q.gte('data', rangeStart).lte('data', rangeEnd);
+            if (aplicarFiltrosCD) {
+                const cat = document.getElementById('filterFornecedor').value.trim();
+                const car = document.getElementById('filterNF').value.trim();
+                if (cat) q = q.ilike('categoria', `%${cat.replace(/[%_\\]/g, '\\$&')}%`);
+                if (car) q = q.ilike('carregamento', `%${car.replace(/[%_\\]/g, '\\$&')}%`);
+            }
+            const { data, error } = await q;
+            if (error) throw error;
+            all.push(...(data || []));
+            if (!data || data.length < PAGE) break;
+        }
+        return { items: all, error: null };
+    } catch (error) {
+        console.error('Erro ao buscar CD não acatado para o relatório:', error);
+        return { items: [], error };
+    }
+}
+
 async function exportReportInterno() {
-    const linhas = document.querySelectorAll('#notasTableBody tr');
+    const isCDView = currentView === 'cd';
     const notas  = [];
 
+    if (isCDView) {
+        notasFiscais.forEach(n => notas.push({
+            data: formatDate(n.data), categoria: n.categoria || '',
+            carregamento: n.carregamento || '', temperatura: n.temperatura || '-',
+            valor: formatCurrencyDisplay(n.valor), status: n.status
+        }));
+    }
+
+    const linhas = isCDView ? [] : document.querySelectorAll('#notasTableBody tr');
     linhas.forEach(tr => {
         const tds = tr.querySelectorAll('td');
         if (tds.length === 0) return;
@@ -952,7 +1306,11 @@ async function exportReportInterno() {
         });
     });
 
-    if (notas.length === 0) { showToast('Nenhuma nota para exportar.', 'info'); return; }
+    const cdPendentes = await fetchCDNaoAcatadas(isCDView);
+    if (notas.length === 0 && (isCDView || cdPendentes.items.length === 0)) {
+        showToast(isCDView ? 'Nenhuma entrega do CD para exportar.' : 'Nenhuma nota para exportar.', 'info');
+        return;
+    }
 
     const hoje      = new Date().toLocaleDateString('pt-BR');
     const valorTotal = notas.reduce((acc, n) => {
@@ -1009,7 +1367,7 @@ async function exportReportInterno() {
                         margin-bottom:32px;padding-bottom:24px;border-bottom:3px solid ${C.sec};">
                 <div>
                     <h1 style="margin:0;font-size:22px;font-weight:700;color:${C.sec};">
-                        Relatório de Notas Fiscais
+                        ${isCDView ? 'Relatório de Entregas do CD' : 'Relatório de Notas Fiscais'}
                     </h1>
                     <p style="margin:6px 0 0;font-size:12px;color:${C.muted};">
                         Gerado em ${hoje} &nbsp;|&nbsp;
@@ -1018,7 +1376,7 @@ async function exportReportInterno() {
                 </div>
                 <div style="text-align:right;font-size:13px;color:${C.muted};">
                     <strong style="font-size:14px;color:${C.text};">
-                        ${notas.length} ${notas.length === 1 ? 'nota' : 'notas'}
+                        ${notas.length} ${isCDView ? (notas.length === 1 ? 'entrega' : 'entregas') : (notas.length === 1 ? 'nota' : 'notas')}
                     </strong><br>
                     Valor total:
                     <strong style="color:${C.text};">${valorFmt}</strong>
@@ -1026,7 +1384,7 @@ async function exportReportInterno() {
             </div>
 
             <!-- Cards resumo -->
-            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:32px;">
+            <div style="display:grid;grid-template-columns:repeat(${isCDView ? 3 : 4},1fr);gap:12px;margin-bottom:32px;">
                 <div style="background:${C.bg};border:1px solid ${C.line};border-radius:12px;padding:14px;text-align:center;">
                     <div style="font-size:24px;font-weight:700;color:${C.sec};">${notas.length}</div>
                     <div style="font-size:11px;color:${C.muted};margin-top:4px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;">Total</div>
@@ -1039,40 +1397,76 @@ async function exportReportInterno() {
                     <div style="font-size:24px;font-weight:700;color:${C.pendFg};">${qtdNaoAcatadas}</div>
                     <div style="font-size:11px;color:${C.pendFg};margin-top:4px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;">Não Acatadas</div>
                 </div>
-                <div style="background:${C.badBg};border:1px solid rgba(163,38,27,.2);border-radius:12px;padding:14px;text-align:center;">
+                ${isCDView ? '' : `<div style="background:${C.badBg};border:1px solid rgba(163,38,27,.2);border-radius:12px;padding:14px;text-align:center;">
                     <div style="font-size:24px;font-weight:700;color:${C.badFg};">${qtdDevolvidas}</div>
                     <div style="font-size:11px;color:${C.badFg};margin-top:4px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;">Devolvidas</div>
-                </div>
+                </div>`}
             </div>
 
             <!-- Tabela -->
-            <table style="width:100%;border-collapse:collapse;font-size:12px;">
+            ${notas.length ? `<table style="width:100%;border-collapse:collapse;font-size:12px;">
                 <thead>
                     <tr style="background:${C.sec};">
+                        ${isCDView ? `
+                        <th style="padding:11px 8px;text-align:center;color:${C.onSec};font-weight:600;width:78px;border-radius:8px 0 0 0;">Data</th>
+                        <th style="padding:11px 8px;text-align:center;color:${C.onSec};font-weight:600;">Categoria</th>
+                        <th style="padding:11px 8px;text-align:center;color:${C.onSec};font-weight:600;width:110px;">Carregamento</th>
+                        <th style="padding:11px 8px;text-align:center;color:${C.onSec};font-weight:600;width:80px;">Temp.</th>
+                        <th style="padding:11px 8px;text-align:center;color:${C.onSec};font-weight:600;width:105px;">Valor</th>
+                        <th style="padding:11px 8px;text-align:center;color:${C.onSec};font-weight:600;width:110px;border-radius:0 8px 0 0;">Status</th>` : `
                         <th style="padding:11px 8px;text-align:center;color:${C.onSec};font-weight:600;width:78px;border-radius:8px 0 0 0;">Data</th>
                         <th style="padding:11px 8px;text-align:center;color:${C.onSec};font-weight:600;">Fornecedor</th>
                         <th style="padding:11px 8px;text-align:center;color:${C.onSec};font-weight:600;width:80px;">Nº NF</th>
                         <th style="padding:11px 8px;text-align:center;color:${C.onSec};font-weight:600;width:105px;">Valor</th>
-                        <th style="padding:11px 8px;text-align:center;color:${C.onSec};font-weight:600;width:110px;border-radius:0 8px 0 0;">Status</th>
+                        <th style="padding:11px 8px;text-align:center;color:${C.onSec};font-weight:600;width:110px;border-radius:0 8px 0 0;">Status</th>`}
                     </tr>
                 </thead>
                 <tbody>
                     ${notas.map((n, i) => {
                         const bg = i % 2 === 0 ? C.paper : C.bg;
-                        const s  = statusStyle(n.status);
-                        return `
+                        const st = statusStyle(n.status);
+                        const badge = `<span style="background:${st.bg};color:${st.color};padding:3px 9px;border-radius:999px;font-size:10px;font-weight:700;white-space:nowrap;display:inline-block;">${esc(n.status)}</span>`;
+                        return isCDView ? `
                             <tr style="background:${bg};">
-                                <td style="padding:9px 8px;border-bottom:1px solid ${C.line};color:${C.muted};text-align:center;">${n.data}</td>
-                                <td style="padding:9px 8px;border-bottom:1px solid ${C.line};color:${C.text};font-weight:500;">${n.fornecedor}</td>
-                                <td style="padding:9px 8px;border-bottom:1px solid ${C.line};color:${C.muted};text-align:center;">${n.numero_nf}</td>
-                                <td style="padding:9px 8px;border-bottom:1px solid ${C.line};text-align:right;color:${C.text};font-weight:600;">${n.valor}</td>
-                                <td style="padding:9px 8px;border-bottom:1px solid ${C.line};text-align:center;">
-                                    <span style="background:${s.bg};color:${s.color};padding:3px 9px;border-radius:999px;font-size:10px;font-weight:700;white-space:nowrap;display:inline-block;">${n.status}</span>
-                                </td>
+                                <td style="padding:9px 8px;border-bottom:1px solid ${C.line};color:${C.muted};text-align:center;">${esc(n.data)}</td>
+                                <td style="padding:9px 8px;border-bottom:1px solid ${C.line};color:${C.text};font-weight:500;">${esc(n.categoria)}</td>
+                                <td style="padding:9px 8px;border-bottom:1px solid ${C.line};color:${C.muted};text-align:center;">${esc(n.carregamento)}</td>
+                                <td style="padding:9px 8px;border-bottom:1px solid ${C.line};color:${C.muted};text-align:center;">${esc(n.temperatura)}</td>
+                                <td style="padding:9px 8px;border-bottom:1px solid ${C.line};text-align:right;color:${C.text};font-weight:600;">${esc(n.valor)}</td>
+                                <td style="padding:9px 8px;border-bottom:1px solid ${C.line};text-align:center;">${badge}</td>
+                            </tr>` : `
+                            <tr style="background:${bg};">
+                                <td style="padding:9px 8px;border-bottom:1px solid ${C.line};color:${C.muted};text-align:center;">${esc(n.data)}</td>
+                                <td style="padding:9px 8px;border-bottom:1px solid ${C.line};color:${C.text};font-weight:500;">${esc(n.fornecedor)}</td>
+                                <td style="padding:9px 8px;border-bottom:1px solid ${C.line};color:${C.muted};text-align:center;">${esc(n.numero_nf)}</td>
+                                <td style="padding:9px 8px;border-bottom:1px solid ${C.line};text-align:right;color:${C.text};font-weight:600;">${esc(n.valor)}</td>
+                                <td style="padding:9px 8px;border-bottom:1px solid ${C.line};text-align:center;">${badge}</td>
                             </tr>`;
                     }).join('')}
                 </tbody>
-            </table>
+            </table>` : ''}
+
+            ${!isCDView && cdPendentes.items.length ? `
+            <h2 style="margin:28px 0 12px;font-size:16px;font-weight:700;color:${C.sec};">CD - Não acatadas (${cdPendentes.items.length})</h2>
+            <table style="width:100%;border-collapse:collapse;font-size:12px;">
+                <thead>
+                    <tr style="background:${C.sec};">
+                        <th style="padding:11px 8px;text-align:center;color:${C.onSec};font-weight:600;width:78px;border-radius:8px 0 0 0;">Data</th>
+                        <th style="padding:11px 8px;text-align:center;color:${C.onSec};font-weight:600;">Descrição</th>
+                        <th style="padding:11px 8px;text-align:center;color:${C.onSec};font-weight:600;width:120px;">Carregamento</th>
+                        <th style="padding:11px 8px;text-align:center;color:${C.onSec};font-weight:600;width:105px;border-radius:0 8px 0 0;">Valor</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${cdPendentes.items.map((n, i) => `
+                            <tr style="background:${i % 2 === 0 ? C.paper : C.bg};">
+                                <td style="padding:9px 8px;border-bottom:1px solid ${C.line};color:${C.muted};text-align:center;">${formatDate(n.data)}</td>
+                                <td style="padding:9px 8px;border-bottom:1px solid ${C.line};color:${C.text};font-weight:500;">${esc(n.categoria)}</td>
+                                <td style="padding:9px 8px;border-bottom:1px solid ${C.line};color:${C.muted};text-align:center;">${esc(n.carregamento)}</td>
+                                <td style="padding:9px 8px;border-bottom:1px solid ${C.line};text-align:right;color:${C.text};font-weight:600;">${formatCurrencyDisplay(n.valor)}</td>
+                            </tr>`).join('')}
+                </tbody>
+            </table>` : ''}
 
             <!-- Acento inferior -->
             <div style="margin-top:28px;height:4px;border-radius:4px;background:linear-gradient(90deg,${C.sec} 0%,${C.acc} 100%);"></div>
@@ -1111,14 +1505,32 @@ async function exportReportInterno() {
     document.body.removeChild(wrapper);
 
     const naoAcatadas = notas.filter(n => n.status === 'Não Acatada');
+    const listaCD = cdPendentes.items.map(n =>
+        `• ${formatDate(n.data)} — ${n.categoria} — Carregamento ${n.carregamento} — ${formatCurrencyDisplay(n.valor)}`
+    ).join('\n');
     let textoWA;
-    if (naoAcatadas.length === 0) {
+    if (isCDView) {
+        textoWA = cdPendentes.items.length === 0
+            ? `📋 *Entregas do CD*\n📅 ${hoje}\n📆 Período: ${periodoFiltro}\n\n✅ Nenhuma entrega do CD *Não Acatada* no período.`
+            : `📋 *Entregas do CD*\n📅 ${hoje}\n📆 Período: ${periodoFiltro}\n❌ *Não Acatadas (${cdPendentes.items.length}):*\n\n${listaCD}`;
+    } else if (naoAcatadas.length === 0 && cdPendentes.items.length === 0) {
         textoWA =
 `📋 *Controle de Notas Fiscais*
 📅 ${hoje}
 📆 Período: ${periodoFiltro}
 
 ✅ Nenhuma nota *Não Acatada* no período.`;
+    } else if (naoAcatadas.length === 0 && cdPendentes.items.length) {
+        textoWA =
+`📋 *Controle de Notas Fiscais*
+📅 ${hoje}
+📆 Período: ${periodoFiltro}
+
+✅ Nenhuma nota de fornecedor *Não Acatada* no período.
+
+🚚 *CD - Não acatadas (${cdPendentes.items.length}):*
+
+${listaCD}`;
     } else {
         const listaNao = naoAcatadas.map(n =>
             `• NF ${n.numero_nf} — ${n.fornecedor} — ${n.valor}`
@@ -1130,11 +1542,15 @@ async function exportReportInterno() {
 ❌ *Não Acatadas (${naoAcatadas.length}):*
 
 ${listaNao}`;
+        if (cdPendentes.items.length) {
+            textoWA += `\n\n🚚 *CD - Não acatadas (${cdPendentes.items.length}):*\n\n${listaCD}`;
+        }
     }
 
     try {
         await navigator.clipboard.writeText(textoWA);
-        showToast('✅ Relatório salvo e texto copiado para o WhatsApp!', 'success');
+        if (cdPendentes.error) showToast('Relatório salvo, mas o CD não entrou: tabela ainda não criada.', 'info');
+        else showToast('✅ Relatório salvo e texto copiado para o WhatsApp!', 'success');
     } catch {
         showToast('✅ Relatório salvo! (texto não pôde ser copiado)', 'success');
     }
@@ -1708,6 +2124,8 @@ function removeDate() { clearRangeState(); applyFilters(); }
 
 // Tornar funções globais
 window.editNotaFiscal  = editNotaFiscal;
+window.editEntregaCD   = editEntregaCD;
+window.toggleAcatada   = toggleAcatada;
 window.confirmDelete   = confirmDelete;
 window.removeDate      = removeDate;
 window.clearRangeState = clearRangeState;

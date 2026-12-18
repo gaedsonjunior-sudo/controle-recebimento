@@ -80,7 +80,7 @@
             <header class="page-header">
                 <div class="page-header-top">
                     <div class="page-title-section">
-                        <h1 class="page-title">Notas Fiscais</h1>
+                        <h1 class="page-title" id="pageTitle">Notas Fiscais</h1>
                         <p class="page-subtitle">Gerenciamento de recebimento</p>
                     </div>
                     <div class="page-actions desktop-only">
@@ -93,11 +93,20 @@
                             <span class="btn-text">Conferir</span>
                         </button>
                         <input type="file" id="acatamentoFile" accept=".xlsx,.xls" hidden>
+                        <div class="view-switch" role="tablist" aria-label="Tipo de recebimento">
+                            <button type="button" class="view-switch-btn active" data-view="fornecedores" role="tab" aria-selected="true">Fornecedores</button>
+                            <button type="button" class="view-switch-btn" data-view="cd" role="tab" aria-selected="false">CD</button>
+                        </div>
                         <button id="newNFBtn" class="btn btn-primary">
                             <i class="fas fa-plus"></i>
                             <span class="btn-text">Nova Nota Fiscal</span>
                         </button>
                     </div>
+                </div>
+
+                <div class="view-switch view-switch-mobile mobile-only" role="tablist" aria-label="Tipo de recebimento">
+                    <button type="button" class="view-switch-btn active" data-view="fornecedores" role="tab" aria-selected="true">Fornecedores</button>
+                    <button type="button" class="view-switch-btn" data-view="cd" role="tab" aria-selected="false">CD</button>
                 </div>
 
                 <!-- Filtros -->
@@ -117,11 +126,11 @@
                     <div class="filters-content" id="filtersContent">
                         <div class="filters-grid">
                             <div class="filter-group">
-                                <label for="filterFornecedor">Fornecedor</label>
+                                <label for="filterFornecedor" id="filterFornecedorLabel">Fornecedor</label>
                                 <input type="text" id="filterFornecedor" placeholder="Buscar fornecedor...">
                             </div>
                             <div class="filter-group">
-                                <label for="filterNF">Número da NF</label>
+                                <label for="filterNF" id="filterNFLabel">Número da NF</label>
                                 <input type="text" id="filterNF" placeholder="Buscar nº...">
                             </div>
                             <div class="filter-group">
@@ -156,7 +165,7 @@
                     </div>
                     <div class="table-wrapper">
                         <table id="notasTable" class="notas-table">
-                            <thead>
+                            <thead id="notasTableHead">
                                 <tr>
                                     <th class="sortable" data-column="data">
                                         <div class="th-content">Data <span class="sort-icon">⇅</span></div>
@@ -198,11 +207,11 @@
                             <div class="empty-icon">
                                 <i class="fas fa-file-invoice"></i>
                             </div>
-                            <h3>Nenhuma nota fiscal cadastrada</h3>
-                            <p>Comece criando sua primeira nota fiscal</p>
+                            <h3 id="emptyTitle">Nenhuma nota fiscal cadastrada</h3>
+                            <p id="emptyText">Comece criando sua primeira nota fiscal</p>
                             <button class="btn btn-primary" onclick="document.getElementById('newNFBtn').click()">
                                 <i class="fas fa-plus"></i>
-                                Cadastrar primeira nota
+                                <span id="emptyBtnText">Cadastrar primeira nota</span>
                             </button>
                         </div>
                     </div>
@@ -220,7 +229,7 @@
                         <div class="empty-icon">
                             <i class="fas fa-file-invoice"></i>
                         </div>
-                        <h3>Nenhuma nota fiscal</h3>
+                        <h3 id="emptyTitleMobile">Nenhuma nota fiscal</h3>
                         <p>Toque no botão + para criar</p>
                     </div>
                 </div>
@@ -241,8 +250,19 @@
                             </div>
                         </div>
                         
-                <!-- FAB Mobile -->
-                <button id="fabMobile" class="fab-mobile">
+                <!-- FAB Mobile com opções Fornecedor / CD -->
+                <div id="fabBackdrop" class="fab-backdrop"></div>
+                <div id="fabOptions" class="fab-options" aria-hidden="true">
+                    <button type="button" class="fab-option" id="fabOptionCD">
+                        <span class="fab-option-label">CD</span>
+                        <span class="fab-option-icon"><i class="fas fa-truck"></i></span>
+                    </button>
+                    <button type="button" class="fab-option" id="fabOptionFornecedor">
+                        <span class="fab-option-label">Fornecedor</span>
+                        <span class="fab-option-icon"><i class="fas fa-file-invoice"></i></span>
+                    </button>
+                </div>
+                <button id="fabMobile" class="fab-mobile" aria-label="Adicionar" aria-expanded="false">
                     <i class="fas fa-plus"></i>
                 </button>
             </main>
@@ -330,6 +350,60 @@
         </div>
     </div>
 
+    <!-- Modal Nova/Editar Entrega do CD -->
+    <div id="cdModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="cdModalTitle">Nova Entrega do CD</h2>
+                <button class="modal-close" id="closeCDModal">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <form id="cdForm" class="nf-form">
+                <input type="hidden" id="cdId">
+                <div class="form-section">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="cdData">Data *</label>
+                            <input type="date" id="cdData" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="cdCategoria">Categoria *</label>
+                            <input type="text" id="cdCategoria" required placeholder="Ex: Frios, Secos, FLV">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="cdCarregamento">Carregamento *</label>
+                            <input type="text" id="cdCarregamento" required placeholder="Nº do carregamento">
+                        </div>
+                        <div class="form-group">
+                            <label for="cdTemperatura">Temperatura (°C)</label>
+                            <input type="text" id="cdTemperatura" placeholder="Ex: 5°C">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="cdValor">Valor *</label>
+                            <input type="text" id="cdValor" required placeholder="R$ 0,00" inputmode="decimal">
+                        </div>
+                        <div class="form-group" id="cdStatusGroup" style="display: none;">
+                            <label for="cdStatus">Status</label>
+                            <select id="cdStatus">
+                                <option value="Não Acatada">Não Acatada</option>
+                                <option value="Acatada">Acatada</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="form-actions">
+                    <button type="button" class="btn btn-secondary" id="cancelCDBtn">Cancelar</button>
+                    <button type="submit" class="btn btn-primary">Salvar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- Modal Confirmação -->
     <div id="confirmModal" class="modal">
         <div class="modal-content modal-small">
@@ -343,7 +417,7 @@
                 <div class="confirm-icon">
                     <i class="fas fa-exclamation-triangle"></i>
                 </div>
-                <p class="confirm-text">Tem certeza que deseja excluir esta nota fiscal?</p>
+                <p class="confirm-text" id="confirmText">Tem certeza que deseja excluir esta nota fiscal?</p>
                 <p class="text-muted">Esta ação não pode ser desfeita.</p>
             </div>
             <div class="form-actions">
