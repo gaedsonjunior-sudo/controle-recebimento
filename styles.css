@@ -301,3 +301,29 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{
 input:-webkit-autofill,input:-webkit-autofill:focus{
   -webkit-box-shadow:0 0 0 1000px var(--paper) inset;
   -webkit-text-fill-color:var(--text);caret-color:var(--text)}
+
+/* Checkbox redonda de verdade, marcada e desmarcada */
+.check-acatada input[type=checkbox]{
+  -webkit-appearance:none;appearance:none;
+  width:22px;height:22px;min-height:22px;margin:0;padding:0;flex:none;
+  border:2px solid var(--field);border-radius:50%;
+  background:var(--paper);box-shadow:none;cursor:pointer;
+  display:grid;place-items:center;transition:background-color .15s,border-color .15s}
+.check-acatada input[type=checkbox]::after{
+  content:"";width:12px;height:12px;background:var(--on-acc);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%2024%2024%27%20fill=%27none%27%20stroke=%27black%27%20stroke-width=%273.2%27%20stroke-linecap=%27round%27%20stroke-linejoin=%27round%27%3E%3Cpath%20d=%27M20%206%209%2017l-5-5%27/%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%2024%2024%27%20fill=%27none%27%20stroke=%27black%27%20stroke-width=%273.2%27%20stroke-linecap=%27round%27%20stroke-linejoin=%27round%27%3E%3Cpath%20d=%27M20%206%209%2017l-5-5%27/%3E%3C/svg%3E") center/contain no-repeat;
+  transform:scale(0);transition:transform .15s}
+.check-acatada input[type=checkbox]:checked{background:var(--acc);border-color:var(--acc)}
+.check-acatada input[type=checkbox]:checked::after{transform:scale(1)}
+.check-acatada input[type=checkbox]:focus-visible{outline:none;box-shadow:0 0 0 3px rgb(var(--acc-rgb)/.3)}
+.check-acatada input[type=checkbox]:disabled{opacity:.45;cursor:not-allowed}
+
+/* Confirmação de exclusão: botões centralizados e longe da borda do iPhone */
+#confirmModal .form-actions{
+  justify-content:center;
+  padding:10px 20px calc(20px + env(safe-area-inset-bottom,0px))}
+#confirmModal .form-actions .btn{min-width:128px}
+@media(max-width:768px){
+  .acatamento-actions{padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+}
